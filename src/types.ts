@@ -3,6 +3,7 @@ export type Language = 'km' | 'en';
 
 export type MasterNavTab =
   | 'dashboard'
+  | 'wallet'
   | 'players'
   | 'master2'
   | 'deposits'
@@ -15,12 +16,15 @@ export type MasterNavTab =
 export interface MasterAccount {
   id: string;
   username: string;
+  usernamePrefix?: string;
   displayName: string;
   role: MasterRole;
   parentMasterId: string | null;
   createdById?: string;
   createdByUsername?: string;
   status: 'active' | 'disabled';
+  balance: number;
+  mustChangePassword?: boolean;
   createdAt: string;
   lastLogin: string | null;
 }
@@ -45,12 +49,47 @@ export interface MasterPlayerRow {
 export interface SubMaster2Row {
   id: string;
   username: string;
+  usernamePrefix?: string;
   displayName: string;
   parentMasterId: string | null;
   status: 'active' | 'disabled';
+  balance: number;
   assignedPlayersCount: number;
   totalPlayerBalances: number;
   lastLogin: string | null;
+}
+
+export interface WalletLedgerRow {
+  id: string;
+  referenceId: string;
+  transferKind: string;
+  operatorId: string;
+  operatorUsername: string;
+  operatorRole: string;
+  sourceType: string;
+  sourceId: string;
+  sourceUsername: string;
+  targetType: string;
+  targetId: string;
+  targetUsername: string;
+  amount: number;
+  sourceBalanceBefore: number | null;
+  sourceBalanceAfter: number | null;
+  targetBalanceBefore: number | null;
+  targetBalanceAfter: number | null;
+  note: string;
+  status: string;
+  timestamp: number;
+  dateString: string;
+}
+
+export interface WalletSummary {
+  balance: number;
+  fundsReceivedFromAdmin: number;
+  fundsReceived: number;
+  fundsTransferredToMaster2: number;
+  fundsTransferredToPlayers: number;
+  fundsReturned: number;
 }
 
 export interface Master2RequestRow {
@@ -112,6 +151,8 @@ export interface MasterDashboardDataset {
     bettingTurnover: number;
     netWinLoss: number;
   };
+  walletSummary: WalletSummary;
+  walletLedger: WalletLedgerRow[];
   players: MasterPlayerRow[];
   subMaster2List: SubMaster2Row[];
   masterRequests: Master2RequestRow[];

@@ -24,6 +24,9 @@ import {
   Check,
   CheckCircle2,
   AlertCircle,
+  Wallet,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import type {
   Language,
@@ -38,6 +41,7 @@ import {
   resetMasterPlayerPassword,
   submitMaster2Request,
   submitMasterTransaction,
+  submitMasterWalletTransfer,
   updateMasterPlayerStatus,
 } from '../utils/apiConfig';
 
@@ -63,6 +67,8 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   onLogout,
 }) => {
   const isMaster1 = master.role === 'MASTER_1';
+  const inheritedPrefix =
+    master.usernamePrefix || (isMaster1 ? master.username.toLowerCase() : master.username);
   const [activeTab, setActiveTab] = useState<MasterNavTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -71,9 +77,10 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
   // Create New Player Modal State (Available for BOTH Master 1 and Master 2)
   const [showCreatePlayer, setShowCreatePlayer] = useState(false);
-  const [newUsername, setNewUsername] = useState('');
+  const [newPlayerSuffix, setNewPlayerSuffix] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newConfirmPassword, setNewConfirmPassword] = useState('');
+  const [showCreatePass, setShowCreatePass] = useState(false);
   const [newStatus, setNewStatus] = useState<'active' | 'disabled'>('active');
   const [creatingPlayer, setCreatingPlayer] = useState(false);
   const [createPlayerErr, setCreatePlayerErr] = useState<string | null>(null);
@@ -85,10 +92,22 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
   // Request Master 2 Modal (Master 1 only)
   const [showRequestM2, setShowRequestM2] = useState(false);
-  const [reqM2Username, setReqM2Username] = useState('');
+  const [reqM2Suffix, setReqM2Suffix] = useState('');
   const [reqM2Display, setReqM2Display] = useState('');
+  const [reqM2Pass, setReqM2Pass] = useState('');
+  const [reqM2ConfirmPass, setReqM2ConfirmPass] = useState('');
+  const [showReqM2Pass, setShowReqM2Pass] = useState(false);
   const [reqM2Note, setReqM2Note] = useState('');
   const [submittingM2Req, setSubmittingM2Req] = useState(false);
+
+  // My Wallet Transfer State
+  const [walletTargetType, setWalletTargetType] = useState<'player' | 'master2'>('player');
+  const [walletTargetId, setWalletTargetId] = useState('');
+  const [walletDirection, setWalletDirection] = useState<'deposit' | 'withdraw'>('deposit');
+  const [walletAmount, setWalletAmount] = useState('');
+  const [walletNote, setWalletNote] = useState('');
+  const [walletConfirming, setWalletConfirming] = useState(false);
+  const [submittingWallet, setSubmittingWallet] = useState(false);
 
   // Scoped Deposit / Withdrawal Form State
   const [txPlayerId, setTxPlayerId] = useState('');
@@ -105,6 +124,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const allowedNavItems = useMemo(() => {
     const items: { id: MasterNavTab; icon: React.ComponentType<{ className?: string }> }[] = [
       { id: 'dashboard', icon: Home },
+      { id: 'wallet', icon: Wallet },
       { id: 'players', icon: Users },
       ...(isMaster1 ? [{ id: 'master2' as MasterNavTab, icon: Network }] : []),
       { id: 'deposits', icon: ArrowDownCircle },
@@ -137,15 +157,20 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const handleCreatePlayerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreatePlayerErr(null);
-    const clean = newUsername.trim();
-    if (clean.length < 3 || !/^[a-zA-Z0-9_.-]+$/.test(clean)) {
+    const cleanSuffix = newPlayerSuffix.trim();
+    if (!cleanSuffix || !/^[a-zA-Z0-9_]+$/.test(cleanSuffix)) {
       setCreatePlayerErr(
         t(
           lang,
-          'ឈ្មោះអ្នកប្រើប្រាស់ត្រូវមានយ៉ាងតិច ៣ តួអក្សរ (អក្សរ ឬលេខ)!',
-          'Username must be at least 3 alphanumeric characters.'
+          'សូមបញ្ចូលផ្នែកខាងក្រោយឈ្មោះ (Suffix) ជាអក្សរ ឬលេខ (ឧ. P01)!',
+          'Suffix must contain only letters, numbers, or underscore (e.g. P01).'
         )
       );
+      return;
+    }
+    const previewFull = `${inheritedPrefix}${cleanSuffix}`;
+    if (previewFull.length < 3 || previewFull.length > 32) {
+      setCreatePlayerErr('Total username length must be 3 to 32 characters.');
       return;
     }
     if (newPassword.length < 6) {
@@ -163,7 +188,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
     setCreatingPlayer(true);
     const res = await createMasterPlayer({
-      username: clean,
+      suffix: cleanSuffix,
       password: newPassword,
       status: newStatus,
     });
@@ -174,8 +199,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
       return;
     }
 
-    // Never keep raw password in state after creation
-    setNewUsername('');
+    setNewPlayerSuffix('');
     setNewPassword('');
     setNewConfirmPassword('');
     setNewStatus('active');
@@ -183,7 +207,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
     await onRefresh();
     showToast(
       'success',
-      res.message || t(lang, `បង្កើតអ្នកលេង ${clean} ដោយជោគជ័យ!`, `Player ${clean} created successfully!`)
+      res.message || t(lang, `បង្កើតអ្នកលេង ${previewFull} ដោយជោគជ័យ!`, `Player ${previewFull} created successfully!`)
     );
   };
 
@@ -219,10 +243,24 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
   const handleRequestM2Submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanSuffix = reqM2Suffix.trim();
+    if (!cleanSuffix || !/^[a-zA-Z0-9_]+$/.test(cleanSuffix)) {
+      showToast('error', 'Enter a valid alphanumeric suffix (e.g. Aa01).');
+      return;
+    }
+    if (reqM2Pass.length < 6) {
+      showToast('error', 'Initial password must be at least 6 characters.');
+      return;
+    }
+    if (reqM2Pass !== reqM2ConfirmPass) {
+      showToast('error', 'Passwords do not match.');
+      return;
+    }
     setSubmittingM2Req(true);
     const res = await submitMaster2Request({
-      targetUsername: reqM2Username.trim(),
-      displayName: reqM2Display.trim() || reqM2Username.trim(),
+      suffix: cleanSuffix,
+      displayName: reqM2Display.trim() || `${inheritedPrefix}${cleanSuffix}`,
+      initialPassword: reqM2Pass,
       note: reqM2Note.trim(),
     });
     setSubmittingM2Req(false);
@@ -230,12 +268,53 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
       showToast('error', res.error || 'Failed to submit Master 2 request.');
       return;
     }
-    setReqM2Username('');
+    setReqM2Suffix('');
     setReqM2Display('');
+    setReqM2Pass('');
+    setReqM2ConfirmPass('');
     setReqM2Note('');
     setShowRequestM2(false);
     await onRefresh();
     showToast('success', t(lang, 'បានផ្ញើសំណើទៅ Owner Admin!', 'Master 2 request submitted to Owner Admin.'));
+  };
+
+  const handleWalletTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fallbackTarget =
+      walletTargetType === 'master2'
+        ? dataset.subMaster2List[0]?.id || ''
+        : dataset.players[0]?.id || '';
+    const resolvedTargetId = walletTargetId || fallbackTarget;
+    const numericAmount = Math.round(Number(walletAmount || 0));
+    if (!resolvedTargetId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      showToast('error', t(lang, 'សូមជ្រើសរើសគណនី និងចំនួនទឹកប្រាក់ត្រឹមត្រូវ!', 'Select target account and valid positive amount.'));
+      return;
+    }
+    if (!walletConfirming) {
+      setWalletConfirming(true);
+      return;
+    }
+    setSubmittingWallet(true);
+    const refId = `WREF-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const res = await submitMasterWalletTransfer({
+      targetType: walletTargetType,
+      targetId: resolvedTargetId,
+      direction: walletDirection,
+      amount: numericAmount,
+      referenceId: refId,
+      note: walletNote.trim(),
+    });
+    setSubmittingWallet(false);
+    if (!res.ok) {
+      showToast('error', res.error || 'Transfer failed.');
+      setWalletConfirming(false);
+      return;
+    }
+    setWalletAmount('');
+    setWalletNote('');
+    setWalletConfirming(false);
+    await onRefresh();
+    showToast('success', `${walletDirection.toUpperCase()} ${formatKhr(numericAmount)} (${refId})`);
   };
 
   const handleTxSubmit = async (e: React.FormEvent, mode: 'deposit' | 'withdrawal') => {
@@ -752,6 +831,13 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
           </button>
 
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1c1545] border border-amber-400/35">
+            <Wallet className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-xs font-mono font-black text-emerald-300" data-testid="header-wallet-balance">
+              {formatKhr(dataset.walletSummary.balance)}
+            </span>
+          </div>
+
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1c1545] border border-purple-500/30">
             <span className="text-xs font-bold text-white" data-testid="header-username">
               {master.username}
@@ -892,6 +978,243 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
               {renderSummaryCards()}
               {renderPlayersSection()}
               {isMaster1 && renderMaster2Section()}
+            </div>
+          )}
+
+          {activeTab === 'wallet' && (
+            <div className="space-y-5" data-testid="master-wallet-view">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3.5">
+                <div className="rounded-2xl bg-[#140f33] border border-amber-400/45 p-4">
+                  <div className="text-xs text-purple-200/80">
+                    {t(lang, 'សមតុល្យកាបូបលុយ', 'Available Funds')}
+                  </div>
+                  <div data-testid="wallet-available-funds" className="text-xl font-black font-mono text-emerald-300 mt-1.5">
+                    {formatKhr(dataset.walletSummary.balance)}
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
+                  <div className="text-xs text-purple-200/80">
+                    {isMaster1
+                      ? t(lang, 'ទទួលបានពី Admin', 'Funds Received from Admin')
+                      : t(lang, 'ប្រាក់ទទួលបាន', 'Funds Received')}
+                  </div>
+                  <div className="text-lg font-black font-mono text-white mt-1.5">
+                    {formatKhr(
+                      isMaster1
+                        ? dataset.walletSummary.fundsReceivedFromAdmin
+                        : dataset.walletSummary.fundsReceived
+                    )}
+                  </div>
+                </div>
+                {isMaster1 && (
+                  <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
+                    <div className="text-xs text-purple-200/80">
+                      {t(lang, 'ផ្ទេរទៅ Master 2', 'Transferred to Master 2')}
+                    </div>
+                    <div className="text-lg font-black font-mono text-amber-300 mt-1.5">
+                      {formatKhr(dataset.walletSummary.fundsTransferredToMaster2)}
+                    </div>
+                  </div>
+                )}
+                <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
+                  <div className="text-xs text-purple-200/80">
+                    {t(lang, 'ផ្ទេរទៅអ្នកលេង', 'Transferred to Players')}
+                  </div>
+                  <div className="text-lg font-black font-mono text-blue-300 mt-1.5">
+                    {formatKhr(dataset.walletSummary.fundsTransferredToPlayers)}
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
+                  <div className="text-xs text-purple-200/80">
+                    {t(lang, 'ប្រាក់ត្រឡប់មកវិញ', 'Funds Returned')}
+                  </div>
+                  <div className="text-lg font-black font-mono text-purple-200 mt-1.5">
+                    {formatKhr(dataset.walletSummary.fundsReturned)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <form
+                  onSubmit={handleWalletTransferSubmit}
+                  className="rounded-2xl bg-[#140f33] border border-amber-400/35 p-5 space-y-3"
+                >
+                  <h3 className="text-sm font-black text-amber-300 flex items-center gap-2">
+                    <Wallet className="w-4 h-4" />
+                    <span>{t(lang, 'កាបូបលុយរបស់ខ្ញុំ / Wallet Transfer', 'My Wallet Transfer')}</span>
+                  </h3>
+                  {isMaster1 && (
+                    <div>
+                      <label className="block text-[11px] text-purple-200 mb-1">Target Type</label>
+                      <select
+                        value={walletTargetType}
+                        onChange={(e) => {
+                          setWalletTargetType(e.target.value as 'player' | 'master2');
+                          setWalletTargetId('');
+                          setWalletConfirming(false);
+                        }}
+                        data-testid="wallet-target-type"
+                        className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
+                      >
+                        <option value="player">Direct Player</option>
+                        <option value="master2">Subordinate Master 2</option>
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-[11px] text-purple-200 mb-1">
+                      {walletTargetType === 'master2' ? 'Select Master 2' : 'Select Scoped Player'}
+                    </label>
+                    <select
+                      value={
+                        walletTargetId ||
+                        (walletTargetType === 'master2'
+                          ? dataset.subMaster2List[0]?.id || ''
+                          : dataset.players[0]?.id || '')
+                      }
+                      onChange={(e) => {
+                        setWalletTargetId(e.target.value);
+                        setWalletConfirming(false);
+                      }}
+                      data-testid="wallet-target-id"
+                      className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
+                    >
+                      {walletTargetType === 'master2' ? (
+                        dataset.subMaster2List.length === 0 ? (
+                          <option value="">No Master 2 accounts</option>
+                        ) : (
+                          dataset.subMaster2List.map((m2) => (
+                            <option key={m2.id} value={m2.id}>
+                              {m2.username} ({m2.id}) — {formatKhr(m2.balance)}
+                            </option>
+                          ))
+                        )
+                      ) : dataset.players.length === 0 ? (
+                        <option value="">No assigned players</option>
+                      ) : (
+                        dataset.players.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.username} ({p.id}) — {formatKhr(p.balance)}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWalletDirection('deposit');
+                        setWalletConfirming(false);
+                      }}
+                      className={`py-2 rounded-xl text-xs font-black cursor-pointer border ${
+                        walletDirection === 'deposit'
+                          ? 'bg-emerald-600 border-emerald-400 text-white'
+                          : 'bg-[#1c1545] border-purple-500/30 text-purple-200'
+                      }`}
+                    >
+                      Deposit (Fund)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWalletDirection('withdraw');
+                        setWalletConfirming(false);
+                      }}
+                      className={`py-2 rounded-xl text-xs font-black cursor-pointer border ${
+                        walletDirection === 'withdraw'
+                          ? 'bg-amber-600 border-amber-400 text-white'
+                          : 'bg-[#1c1545] border-purple-500/30 text-purple-200'
+                      }`}
+                    >
+                      Withdraw (Recover)
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    value={walletAmount}
+                    onChange={(e) => {
+                      setWalletAmount(e.target.value);
+                      setWalletConfirming(false);
+                    }}
+                    data-testid="wallet-amount"
+                    placeholder="Amount (KHR)"
+                    className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    value={walletNote}
+                    onChange={(e) => setWalletNote(e.target.value)}
+                    placeholder="Note (optional)"
+                    className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
+                  />
+                  {walletConfirming && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-400/40 p-2.5 text-[11px] text-amber-200">
+                      Confirm {walletDirection.toUpperCase()} of{' '}
+                      <strong>{formatKhr(Number(walletAmount || 0))}</strong>?
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={submittingWallet}
+                    data-testid="wallet-transfer-submit"
+                    className={`w-full py-2.5 rounded-xl text-xs font-black cursor-pointer ${
+                      walletDirection === 'deposit'
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    }`}
+                  >
+                    {submittingWallet
+                      ? 'Processing...'
+                      : walletConfirming
+                      ? 'Confirm & Execute'
+                      : 'Review Transfer'}
+                  </button>
+                </form>
+
+                <div className="lg:col-span-2 rounded-2xl bg-[#140f33] border border-purple-500/30 p-5">
+                  <h3 className="text-sm font-black text-white mb-3">
+                    {t(lang, 'ប្រវត្តិផ្ទេរប្រាក់កាបូបលុយ', 'Wallet Ledger History')}
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs min-w-[540px]">
+                      <thead>
+                        <tr className="border-b border-purple-500/25 text-purple-300">
+                          <th className="py-2 px-2">Reference</th>
+                          <th className="py-2 px-2">Source → Target</th>
+                          <th className="py-2 px-2 text-right">Amount</th>
+                          <th className="py-2 px-2">Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-purple-500/15">
+                        {dataset.walletLedger.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-6 text-center text-purple-300/70">
+                              No wallet transfers yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          dataset.walletLedger.map((w) => (
+                            <tr key={w.id}>
+                              <td className="py-2 px-2 font-mono text-amber-300">{w.referenceId}</td>
+                              <td className="py-2 px-2">
+                                {w.sourceUsername} → <strong>{w.targetUsername}</strong>
+                              </td>
+                              <td className="py-2 px-2 text-right font-mono text-emerald-300 font-bold">
+                                {formatKhr(w.amount)}
+                              </td>
+                              <td className="py-2 px-2 font-mono text-[11px] text-purple-300">
+                                {w.dateString}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1038,31 +1361,61 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-bold text-purple-200 mb-1">Username</label>
+              <label className="block text-xs font-bold text-purple-200 mb-1">
+                {t(lang, 'បុព្វបទគណនី (Inherited Prefix)', 'Inherited Username Prefix')}
+              </label>
               <input
                 type="text"
-                data-testid="create-player-username"
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="e.g. player100"
-                className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                readOnly
+                value={inheritedPrefix}
+                data-testid="create-player-prefix"
+                className="w-full px-3 py-2 rounded-xl bg-[#0e0a26] border border-purple-500/25 text-xs font-mono text-amber-300 font-bold"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-purple-200 mb-1">Password</label>
+              <label className="block text-xs font-bold text-purple-200 mb-1">
+                {t(lang, 'ផ្នែកខាងក្រោយ (Editable Suffix)', 'Username Suffix')}
+              </label>
               <input
-                type="password"
-                data-testid="create-player-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min 6 characters"
+                type="text"
+                data-testid="create-player-suffix"
+                value={newPlayerSuffix}
+                onChange={(e) => setNewPlayerSuffix(e.target.value)}
+                placeholder={isMaster1 ? 'e.g. P01' : 'e.g. P02'}
                 className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
               />
+              <div className="mt-1 text-[11px] text-purple-200/85">
+                {t(lang, 'ឈ្មោះពេញ:', 'Complete Username:')}{' '}
+                <strong data-testid="create-player-preview" className="font-mono text-emerald-300">
+                  {inheritedPrefix}
+                  {newPlayerSuffix.trim()}
+                </strong>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-purple-200 mb-1">Password</label>
+              <div className="relative">
+                <input
+                  type={showCreatePass ? 'text' : 'password'}
+                  data-testid="create-player-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                  className="w-full pl-3 pr-9 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePass((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-300 cursor-pointer"
+                >
+                  {showCreatePass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
             <div>
               <label className="block text-xs font-bold text-purple-200 mb-1">Confirm Password</label>
               <input
-                type="password"
+                type={showCreatePass ? 'text' : 'password'}
                 data-testid="create-player-confirm"
                 value={newConfirmPassword}
                 onChange={(e) => setNewConfirmPassword(e.target.value)}
@@ -1148,19 +1501,63 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
             className="w-full max-w-md rounded-2xl bg-[#140f33] border border-amber-400/40 p-5 space-y-3"
           >
             <h3 className="text-sm font-black text-amber-300">Request Subordinate Master 2</h3>
-            <input
-              type="text"
-              value={reqM2Username}
-              onChange={(e) => setReqM2Username(e.target.value)}
-              placeholder="Desired Master 2 username"
-              required
-              className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
-            />
+            <div>
+              <label className="block text-[11px] text-purple-200 mb-1">Inherited Prefix</label>
+              <input
+                type="text"
+                readOnly
+                value={inheritedPrefix}
+                className="w-full px-3 py-2 rounded-xl bg-[#0e0a26] border border-purple-500/25 text-xs font-mono text-amber-300 font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-purple-200 mb-1">Master 2 Suffix</label>
+              <input
+                type="text"
+                value={reqM2Suffix}
+                onChange={(e) => setReqM2Suffix(e.target.value)}
+                placeholder="e.g. Aa01"
+                required
+                className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+              />
+              <div className="mt-1 text-[11px] text-purple-200">
+                Complete Username:{' '}
+                <strong className="font-mono text-emerald-300">
+                  {inheritedPrefix}
+                  {reqM2Suffix.trim()}
+                </strong>
+              </div>
+            </div>
             <input
               type="text"
               value={reqM2Display}
               onChange={(e) => setReqM2Display(e.target.value)}
               placeholder="Display Name"
+              className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+            />
+            <div className="relative">
+              <input
+                type={showReqM2Pass ? 'text' : 'password'}
+                value={reqM2Pass}
+                onChange={(e) => setReqM2Pass(e.target.value)}
+                placeholder="Initial password (min 6 chars)"
+                required
+                className="w-full pl-3 pr-9 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowReqM2Pass((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-300 cursor-pointer"
+              >
+                {showReqM2Pass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <input
+              type={showReqM2Pass ? 'text' : 'password'}
+              value={reqM2ConfirmPass}
+              onChange={(e) => setReqM2ConfirmPass(e.target.value)}
+              placeholder="Confirm initial password"
+              required
               className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
             />
             <input

@@ -201,6 +201,15 @@ export async function fetchMasterOverview(): Promise<{
     master: data.master,
     dataset: {
       summary: data.summary,
+      walletSummary: data.walletSummary || {
+        balance: data.master?.balance || 0,
+        fundsReceivedFromAdmin: 0,
+        fundsReceived: 0,
+        fundsTransferredToMaster2: 0,
+        fundsTransferredToPlayers: 0,
+        fundsReturned: 0,
+      },
+      walletLedger: data.walletLedger || [],
       players: data.players || [],
       subMaster2List: data.subMaster2List || [],
       masterRequests: data.masterRequests || [],
@@ -212,7 +221,8 @@ export async function fetchMasterOverview(): Promise<{
 }
 
 export async function createMasterPlayer(payload: {
-  username: string;
+  suffix?: string;
+  username?: string;
   password: string;
   status: 'active' | 'disabled';
 }): Promise<{ ok: boolean; error?: string; message?: string }> {
@@ -258,8 +268,10 @@ export async function resetMasterPlayerPassword(
 }
 
 export async function submitMaster2Request(payload: {
-  targetUsername: string;
+  suffix?: string;
+  targetUsername?: string;
   displayName: string;
+  initialPassword?: string;
   note: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const res = await fetch(apiUrl('/api/master/master2-requests'), {
@@ -270,6 +282,31 @@ export async function submitMaster2Request(payload: {
   });
   const data = await parseJsonSafe<{ success?: boolean; error?: string }>(res);
   return res.ok && data?.success ? { ok: true } : { ok: false, error: data?.error || 'Failed to submit request.' };
+}
+
+export async function submitMasterWalletTransfer(payload: {
+  targetType: 'player' | 'master2';
+  targetId: string;
+  direction: 'deposit' | 'withdraw';
+  amount: number;
+  referenceId: string;
+  note?: string;
+}): Promise<{ ok: boolean; error?: string; masterBalance?: number; targetBalance?: number }> {
+  const res = await fetch(apiUrl('/api/master/wallet/transfer'), {
+    method: 'POST',
+    headers: buildMasterAuthHeaders(true),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe<{
+    success?: boolean;
+    error?: string;
+    masterBalance?: number;
+    targetBalance?: number;
+  }>(res);
+  return res.ok && data?.success
+    ? { ok: true, masterBalance: data.masterBalance, targetBalance: data.targetBalance }
+    : { ok: false, error: data?.error || 'Wallet transfer failed.' };
 }
 
 export async function submitMasterTransaction(payload: {
