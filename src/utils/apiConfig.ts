@@ -223,6 +223,7 @@ export async function fetchMasterOverview(): Promise<{
 export async function createMasterPlayer(payload: {
   suffix?: string;
   username?: string;
+  nickname?: string;
   password: string;
   status: 'active' | 'disabled';
 }): Promise<{ ok: boolean; error?: string; message?: string }> {
@@ -269,7 +270,8 @@ export async function resetMasterPlayerPassword(
 
 export async function createMaster2Direct(payload: {
   suffix: string;
-  displayName: string;
+  displayName?: string;
+  nickname?: string;
   password: string;
   note?: string;
 }): Promise<{
@@ -347,4 +349,112 @@ export async function submitMasterTransaction(payload: {
   return res.ok && data?.success
     ? { ok: true, newBalance: data.newBalance }
     : { ok: false, error: data?.error || 'Transaction failed.' };
+}
+
+export async function updateMasterPlayerNickname(
+  playerId: string,
+  nickname: string
+): Promise<{ ok: boolean; nickname?: string; error?: string }> {
+  const res = await fetch(
+    apiUrl(`/api/master/players/${encodeURIComponent(playerId)}/nickname`),
+    {
+      method: 'POST',
+      headers: buildMasterAuthHeaders(true),
+      credentials: 'include',
+      body: JSON.stringify({ nickname }),
+    }
+  );
+  const data = await parseJsonSafe<{ success?: boolean; nickname?: string; error?: string }>(res);
+  return res.ok && data?.success
+    ? { ok: true, nickname: data.nickname }
+    : { ok: false, error: data?.error || 'Failed to update nickname.' };
+}
+
+export async function fetchMasterReports(params: {
+  scope?: 'direct' | 'hierarchy';
+  period: string;
+  startDate?: string;
+  endDate?: string;
+  search?: string;
+}): Promise<{
+  ok: boolean;
+  data?: import('../types').MasterReportsResponse;
+  error?: string;
+}> {
+  const qs = new URLSearchParams();
+  if (params.scope) qs.set('scope', params.scope);
+  qs.set('period', params.period);
+  if (params.startDate) qs.set('startDate', params.startDate);
+  if (params.endDate) qs.set('endDate', params.endDate);
+  if (params.search) qs.set('search', params.search);
+
+  const res = await fetch(apiUrl(`/api/master/reports?${qs.toString()}`), {
+    headers: buildMasterAuthHeaders(false),
+    credentials: 'include',
+  });
+  const data = await parseJsonSafe<import('../types').MasterReportsResponse & { error?: string }>(res);
+  if (!res.ok || !data) {
+    return { ok: false, error: data?.error || 'Failed to load reports.' };
+  }
+  return { ok: true, data };
+}
+
+export async function fetchMasterPlayerReport(
+  playerId: string,
+  params: { period: string; startDate?: string; endDate?: string }
+): Promise<{
+  ok: boolean;
+  data?: import('../types').MasterPlayerReportDetailResponse;
+  error?: string;
+}> {
+  const qs = new URLSearchParams();
+  qs.set('period', params.period);
+  if (params.startDate) qs.set('startDate', params.startDate);
+  if (params.endDate) qs.set('endDate', params.endDate);
+
+  const res = await fetch(
+    apiUrl(`/api/master/reports/player/${encodeURIComponent(playerId)}?${qs.toString()}`),
+    {
+      headers: buildMasterAuthHeaders(false),
+      credentials: 'include',
+    }
+  );
+  const data = await parseJsonSafe<
+    import('../types').MasterPlayerReportDetailResponse & { error?: string }
+  >(res);
+  if (!res.ok || !data) {
+    return { ok: false, error: data?.error || 'Failed to load player report.' };
+  }
+  return { ok: true, data };
+}
+
+export async function fetchMasterResults(params: {
+  period: string;
+  startDate?: string;
+  endDate?: string;
+  roundId?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{
+  ok: boolean;
+  data?: import('../types').MasterResultsResponse;
+  error?: string;
+}> {
+  const qs = new URLSearchParams();
+  qs.set('period', params.period);
+  if (params.startDate) qs.set('startDate', params.startDate);
+  if (params.endDate) qs.set('endDate', params.endDate);
+  if (params.roundId) qs.set('roundId', params.roundId);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+
+  const res = await fetch(apiUrl(`/api/master/results?${qs.toString()}`), {
+    headers: buildMasterAuthHeaders(false),
+    credentials: 'include',
+  });
+  const data = await parseJsonSafe<import('../types').MasterResultsResponse & { error?: string }>(res);
+  if (!res.ok || !data) {
+    return { ok: false, error: data?.error || 'Failed to load result history.' };
+  }
+  return { ok: true, data };
 }

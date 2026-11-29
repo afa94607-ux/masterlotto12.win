@@ -28,6 +28,8 @@ import {
   Eye,
   EyeOff,
   Copy,
+  History,
+  Edit3,
 } from 'lucide-react';
 import type {
   Language,
@@ -43,8 +45,11 @@ import {
   resetMasterPlayerPassword,
   submitMasterTransaction,
   submitMasterWalletTransfer,
+  updateMasterPlayerNickname,
   updateMasterPlayerStatus,
 } from '../utils/apiConfig';
+import { MasterReportsPanel } from './MasterReportsPanel';
+import { MasterResultsPanel } from './MasterResultsPanel';
 
 interface MasterDashboardShellProps {
   master: MasterAccount;
@@ -79,6 +84,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   // Create New Player Modal State (Available for BOTH Master 1 and Master 2)
   const [showCreatePlayer, setShowCreatePlayer] = useState(false);
   const [newPlayerSuffix, setNewPlayerSuffix] = useState('');
+  const [newPlayerNickname, setNewPlayerNickname] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newConfirmPassword, setNewConfirmPassword] = useState('');
   const [showCreatePass, setShowCreatePass] = useState(false);
@@ -95,6 +101,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const [showRequestM2, setShowRequestM2] = useState(false);
   const [reqM2Suffix, setReqM2Suffix] = useState('');
   const [reqM2Display, setReqM2Display] = useState('');
+  const [reqM2Nickname, setReqM2Nickname] = useState('');
   const [reqM2Pass, setReqM2Pass] = useState('');
   const [reqM2ConfirmPass, setReqM2ConfirmPass] = useState('');
   const [showReqM2Pass, setShowReqM2Pass] = useState(false);
@@ -140,6 +147,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
       { id: 'deposits', icon: ArrowDownCircle },
       { id: 'withdrawals', icon: ArrowUpCircle },
       { id: 'bets', icon: BarChart3 },
+      { id: 'results', icon: History },
       { id: 'reports', icon: FileSpreadsheet },
       { id: 'activity', icon: Activity },
       { id: 'profile', icon: UserCircle },
@@ -154,7 +162,8 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
       (p) =>
         p.username.toLowerCase().includes(q) ||
         p.id.toLowerCase().includes(q) ||
-        p.displayName.toLowerCase().includes(q)
+        p.displayName.toLowerCase().includes(q) ||
+        (p.nickname || '').toLowerCase().includes(q)
     );
   }, [dataset.players, playerQuery]);
 
@@ -199,6 +208,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
     setCreatingPlayer(true);
     const res = await createMasterPlayer({
       suffix: cleanSuffix,
+      nickname: newPlayerNickname.trim() || undefined,
       password: newPassword,
       status: newStatus,
     });
@@ -211,6 +221,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
     const createdPass = newPassword;
     setNewPlayerSuffix('');
+    setNewPlayerNickname('');
     setNewPassword('');
     setNewConfirmPassword('');
     setNewStatus('active');
@@ -230,6 +241,25 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
       'success',
       res.message || t(lang, `បង្កើតអ្នកលេង ${previewFull} ដោយជោគជ័យ!`, `Player ${previewFull} created successfully!`)
     );
+  };
+
+  const handleEditPlayerNickname = async (p: MasterPlayerRow) => {
+    const next = window.prompt(
+      t(
+        lang,
+        `ឈ្មោះហៅក្រៅ (Nickname) សម្រាប់ ${p.username}:`,
+        `Nickname for ${p.username} (leave blank to fallback to username):`
+      ),
+      p.nickname || ''
+    );
+    if (next === null) return;
+    const res = await updateMasterPlayerNickname(p.id, next.trim());
+    if (!res.ok) {
+      showToast('error', res.error || 'Failed to update nickname.');
+      return;
+    }
+    await onRefresh();
+    showToast('success', `${p.username} nickname updated.`);
   };
 
   const handleTogglePlayerStatus = async (p: MasterPlayerRow) => {
@@ -281,7 +311,8 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
     setSubmittingM2Req(true);
     const res = await createMaster2Direct({
       suffix: cleanSuffix,
-      displayName: reqM2Display.trim() || `${inheritedPrefix}${cleanSuffix}`,
+      displayName: reqM2Nickname.trim() || reqM2Display.trim() || `${inheritedPrefix}${cleanSuffix}`,
+      nickname: reqM2Nickname.trim() || undefined,
       password: reqM2Pass,
       note: reqM2Note.trim(),
     });
@@ -294,6 +325,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
     const createdPass = reqM2Pass;
     setReqM2Suffix('');
     setReqM2Display('');
+    setReqM2Nickname('');
     setReqM2Pass('');
     setReqM2ConfirmPass('');
     setReqM2Note('');
@@ -516,6 +548,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
             <thead>
               <tr className="border-b border-purple-500/25 text-purple-300">
                 <th className="py-2.5 px-3">Player ID</th>
+                <th className="py-2.5 px-3">{t(lang, 'ឈ្មោះហៅក្រៅ', 'Nickname')}</th>
                 <th className="py-2.5 px-3">{t(lang, 'ឈ្មោះគណនី', 'Username')}</th>
                 <th className="py-2.5 px-3">{t(lang, 'បង្កើតដោយ', 'Created By')}</th>
                 <th className="py-2.5 px-3 text-right">{t(lang, 'សមតុល្យ', 'Balance')}</th>
@@ -527,7 +560,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
             <tbody className="divide-y divide-purple-500/15">
               {filteredPlayers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-purple-300/70">
+                  <td colSpan={8} className="py-8 text-center text-purple-300/70">
                     {t(lang, 'មិនមានអ្នកលេងទេ។ សូមចុច + បង្កើតអ្នកលេងថ្មី។', 'No assigned players.')}
                   </td>
                 </tr>
@@ -535,7 +568,10 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                 filteredPlayers.map((p) => (
                   <tr key={p.id} data-testid={`master-player-row-${p.username}`} className="hover:bg-purple-900/20">
                     <td className="py-2.5 px-3 font-mono text-amber-300 font-bold">{p.id}</td>
-                    <td className="py-2.5 px-3 font-bold text-white">{p.username}</td>
+                    <td className="py-2.5 px-3 font-bold text-amber-200">
+                      {p.nickname || p.displayName || p.username}
+                    </td>
+                    <td className="py-2.5 px-3 font-bold text-white font-mono">{p.username}</td>
                     <td className="py-2.5 px-3 text-purple-200/80">
                       {p.createdByUsername || master.username}
                     </td>
@@ -558,6 +594,15 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                     </td>
                     <td className="py-2.5 px-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`master-edit-nickname-${p.username}`}
+                          onClick={() => handleEditPlayerNickname(p)}
+                          title={t(lang, 'កែប្រែឈ្មោះហៅក្រៅ', 'Edit Nickname')}
+                          className="p-1.5 rounded-lg bg-purple-700/80 hover:bg-purple-600 text-white cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -646,8 +691,8 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
               <thead>
                 <tr className="border-b border-purple-500/25 text-purple-300">
                   <th className="py-2.5 px-3">Master 2 ID</th>
+                  <th className="py-2.5 px-3">{t(lang, 'ឈ្មោះហៅក្រៅ', 'Nickname')}</th>
                   <th className="py-2.5 px-3">{t(lang, 'ឈ្មោះគណនី', 'Username')}</th>
-                  <th className="py-2.5 px-3">{t(lang, 'ឈ្មោះបង្ហាញ', 'Display Name')}</th>
                   <th className="py-2.5 px-3 text-center">{t(lang, 'អ្នកលេង', 'Assigned Players')}</th>
                   <th className="py-2.5 px-3 text-right">{t(lang, 'សមតុល្យសរុប', 'Player Balances')}</th>
                   <th className="py-2.5 px-3 text-center">{t(lang, 'ស្ថានភាព', 'Status')}</th>
@@ -664,8 +709,10 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                   dataset.subMaster2List.map((m2) => (
                     <tr key={m2.id} className="hover:bg-purple-900/20">
                       <td className="py-2.5 px-3 font-mono text-amber-300 font-bold">{m2.id}</td>
-                      <td className="py-2.5 px-3 font-bold text-white">{m2.username}</td>
-                      <td className="py-2.5 px-3 text-purple-200">{m2.displayName}</td>
+                      <td className="py-2.5 px-3 font-bold text-amber-200">
+                        {m2.nickname || m2.displayName || m2.username}
+                      </td>
+                      <td className="py-2.5 px-3 font-bold text-white font-mono">{m2.username}</td>
                       <td className="py-2.5 px-3 text-center font-mono">{m2.assignedPlayersCount}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-emerald-300">
                         {formatKhr(m2.totalPlayerBalances)}
@@ -1324,7 +1371,9 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
             </div>
           )}
 
-          {activeTab === 'reports' && <div className="space-y-4">{renderSummaryCards()}</div>}
+          {activeTab === 'results' && <MasterResultsPanel lang={lang} />}
+
+          {activeTab === 'reports' && <MasterReportsPanel master={master} lang={lang} />}
 
           {activeTab === 'activity' && (
             <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-5">
@@ -1448,6 +1497,19 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                   {newPlayerSuffix.trim()}
                 </strong>
               </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-purple-200 mb-1">
+                {t(lang, 'ឈ្មោះហៅក្រៅ (Nickname)', 'Nickname (Optional)')}
+              </label>
+              <input
+                type="text"
+                data-testid="create-player-nickname"
+                value={newPlayerNickname}
+                onChange={(e) => setNewPlayerNickname(e.target.value)}
+                placeholder={t(lang, 'ឧ. Sokha VIP', 'e.g. Sokha VIP')}
+                className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+              />
             </div>
             <div>
               <label className="block text-xs font-bold text-purple-200 mb-1">Password</label>
@@ -1612,6 +1674,19 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                     {reqM2Suffix.trim()}
                   </strong>
                 </div>
+              </div>
+              <div>
+                <label className="block text-[11px] text-purple-200 mb-1">
+                  {t(lang, 'ឈ្មោះហៅក្រៅ (Nickname)', 'Nickname (Optional)')}
+                </label>
+                <input
+                  type="text"
+                  data-testid="create-master2-nickname"
+                  value={reqM2Nickname}
+                  onChange={(e) => setReqM2Nickname(e.target.value)}
+                  placeholder={t(lang, 'ឧ. Branch B Team', 'e.g. Branch B Team')}
+                  className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                />
               </div>
             </div>
 

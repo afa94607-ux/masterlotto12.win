@@ -9,6 +9,7 @@ export type MasterNavTab =
   | 'deposits'
   | 'withdrawals'
   | 'bets'
+  | 'results'
   | 'reports'
   | 'activity'
   | 'profile';
@@ -18,6 +19,7 @@ export interface MasterAccount {
   username: string;
   usernamePrefix?: string;
   displayName: string;
+  nickname?: string;
   role: MasterRole;
   parentMasterId: string | null;
   createdById?: string;
@@ -34,6 +36,7 @@ export interface MasterPlayerRow {
   id: string;
   username: string;
   displayName: string;
+  nickname?: string;
   phone?: string;
   status: 'active' | 'disabled';
   balance: number;
@@ -52,6 +55,7 @@ export interface SubMaster2Row {
   username: string;
   usernamePrefix?: string;
   displayName: string;
+  nickname?: string;
   parentMasterId: string | null;
   status: 'active' | 'disabled';
   balance: number;
@@ -160,4 +164,106 @@ export interface MasterDashboardDataset {
   transactions: MasterTransactionRow[];
   bets: MasterBetRow[];
   activities: MasterActivityRow[];
+}
+
+export type ReportPeriodKey =
+  | 'today'
+  | 'yesterday'
+  | '7d'
+  | 'this_month'
+  | 'last_month'
+  | 'all'
+  | 'custom';
+
+export interface MasterReportPlayerRow {
+  playerId: string;
+  username: string;
+  nickname: string;
+  parentMasterId: string;
+  parentMasterUsername: string;
+  totalWagered: number;
+  totalWinnings: number;
+  playerNetWinLoss: number;
+  betsCount: number;
+  pendingCount: number;
+  voidedCount: number;
+  status: 'active' | 'disabled';
+}
+
+export interface MasterReportsResponse {
+  scope: 'direct' | 'hierarchy';
+  period: string;
+  startDate: string | null;
+  endDate: string | null;
+  timezone: string;
+  summary: {
+    totalPlayers: number;
+    totalAcceptedWagers: number;
+    totalPlayerWinnings: number;
+    totalPlayerNetWinLoss: number;
+    totalSettledBets: number;
+    pendingBets: number;
+    voidedBets: number;
+  };
+  byPlayer: MasterReportPlayerRow[];
+}
+
+export interface MasterPlayerReportDetailResponse {
+  player: {
+    id: string;
+    username: string;
+    nickname: string;
+    status: 'active' | 'disabled';
+    balance: number;
+    parentMasterId: string | null;
+  };
+  period: string;
+  startDate: string | null;
+  endDate: string | null;
+  totals: {
+    totalWagered: number;
+    totalWinnings: number;
+    playerNetWinLoss: number;
+    settledCount: number;
+    pendingCount: number;
+    voidedCount: number;
+  };
+  bets: Array<{
+    id: string;
+    roundId: string;
+    dateTime: string;
+    stake: number;
+    betDetails: string;
+    status: 'won' | 'lost' | 'pending' | 'voided' | 'refunded';
+    resultNumber: number | null;
+    resultAnimal: string | null;
+    payout: number;
+    playerNetWinLoss: number;
+  }>;
+}
+
+export interface MasterLotteryResultRow {
+  roundId: string;
+  roundIndex: number;
+  date: string;
+  time: string;
+  lotteryType: string;
+  number: number;
+  animal: string;
+  color: string;
+  size: string;
+  parity: string;
+  status: string;
+}
+
+export interface MasterResultsResponse {
+  readOnly: boolean;
+  timezone: string;
+  period: string;
+  startDate: string | null;
+  endDate: string | null;
+  total: number;
+  page: number;
+  limit: number;
+  results: MasterLotteryResultRow[];
 }

@@ -8,6 +8,7 @@ export const NAV_LABELS: Record<MasterNavTab, { km: string; en: string }> = {
   deposits: { km: 'ដាក់ប្រាក់', en: 'Deposits' },
   withdrawals: { km: 'ដកប្រាក់', en: 'Withdrawals' },
   bets: { km: 'កំណត់ត្រាភ្នាល់', en: 'Betting Records' },
+  results: { km: 'ប្រវត្តិលទ្ធផល', en: 'Result History' },
   reports: { km: 'របាយការណ៍ និងវិភាគ', en: 'Reports & Analytics' },
   activity: { km: 'សកម្មភាពគណនី', en: 'Account Activity' },
   profile: { km: 'ប្រវត្តិរូបរបស់ខ្ញុំ', en: 'My Profile' },
