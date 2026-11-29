@@ -267,21 +267,41 @@ export async function resetMasterPlayerPassword(
   return res.ok && data?.success ? { ok: true } : { ok: false, error: data?.error || 'Failed to reset password.' };
 }
 
-export async function submitMaster2Request(payload: {
-  suffix?: string;
-  targetUsername?: string;
+export async function createMaster2Direct(payload: {
+  suffix: string;
   displayName: string;
-  initialPassword?: string;
-  note: string;
-}): Promise<{ ok: boolean; error?: string }> {
-  const res = await fetch(apiUrl('/api/master/master2-requests'), {
+  password: string;
+  note?: string;
+}): Promise<{
+  ok: boolean;
+  mode?: 'created_active' | 'pending_approval';
+  username?: string;
+  message?: string;
+  error?: string;
+}> {
+  const res = await fetch(apiUrl('/api/master/master2'), {
     method: 'POST',
     headers: buildMasterAuthHeaders(true),
     credentials: 'include',
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ success?: boolean; error?: string }>(res);
-  return res.ok && data?.success ? { ok: true } : { ok: false, error: data?.error || 'Failed to submit request.' };
+  const data = await parseJsonSafe<{
+    success?: boolean;
+    mode?: 'created_active' | 'pending_approval';
+    master?: { username?: string };
+    targetUsername?: string;
+    message?: string;
+    error?: string;
+  }>(res);
+  if (!res.ok || !data?.success) {
+    return { ok: false, error: data?.error || 'Failed to create Master 2 account.' };
+  }
+  return {
+    ok: true,
+    mode: data.mode,
+    username: data.master?.username || data.targetUsername,
+    message: data.message,
+  };
 }
 
 export async function submitMasterWalletTransfer(payload: {

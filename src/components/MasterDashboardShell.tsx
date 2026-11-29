@@ -27,6 +27,7 @@ import {
   Wallet,
   Eye,
   EyeOff,
+  Copy,
 } from 'lucide-react';
 import type {
   Language,
@@ -37,9 +38,9 @@ import type {
 } from '../types';
 import { NAV_LABELS, t } from '../i18n/masterStrings';
 import {
+  createMaster2Direct,
   createMasterPlayer,
   resetMasterPlayerPassword,
-  submitMaster2Request,
   submitMasterTransaction,
   submitMasterWalletTransfer,
   updateMasterPlayerStatus,
@@ -90,7 +91,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const [resetPass, setResetPass] = useState('');
   const [resettingPass, setResettingPass] = useState(false);
 
-  // Request Master 2 Modal (Master 1 only)
+  // Create Master 2 Modal (Master 1 only)
   const [showRequestM2, setShowRequestM2] = useState(false);
   const [reqM2Suffix, setReqM2Suffix] = useState('');
   const [reqM2Display, setReqM2Display] = useState('');
@@ -98,7 +99,16 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const [reqM2ConfirmPass, setReqM2ConfirmPass] = useState('');
   const [showReqM2Pass, setShowReqM2Pass] = useState(false);
   const [reqM2Note, setReqM2Note] = useState('');
+  const [createM2Err, setCreateM2Err] = useState<string | null>(null);
   const [submittingM2Req, setSubmittingM2Req] = useState(false);
+
+  // One-Time Initial Credential Reveal Modal (cleared immediately when closed)
+  const [createdCredentialModal, setCreatedCredentialModal] = useState<{
+    roleLabel: string;
+    username: string;
+    password: string;
+    statusNote: string;
+  } | null>(null);
 
   // My Wallet Transfer State
   const [walletTargetType, setWalletTargetType] = useState<'player' | 'master2'>('player');
@@ -199,12 +209,23 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
       return;
     }
 
+    const createdPass = newPassword;
     setNewPlayerSuffix('');
     setNewPassword('');
     setNewConfirmPassword('');
     setNewStatus('active');
     setShowCreatePlayer(false);
     await onRefresh();
+    setCreatedCredentialModal({
+      roleLabel: 'PLAYER',
+      username: previewFull,
+      password: createdPass,
+      statusNote: t(
+        lang,
+        'គណនីអ្នកលេងត្រូវបានបង្កើត និងអាចចូលលេងនៅ lotto12.win បានភ្លាមៗ (ប្រសិនបើ Active)។',
+        'Player account created and ready for lotto12.win login (when active).'
+      ),
+    });
     showToast(
       'success',
       res.message || t(lang, `បង្កើតអ្នកលេង ${previewFull} ដោយជោគជ័យ!`, `Player ${previewFull} created successfully!`)
@@ -243,31 +264,34 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
   const handleRequestM2Submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateM2Err(null);
     const cleanSuffix = reqM2Suffix.trim();
     if (!cleanSuffix || !/^[a-zA-Z0-9_]+$/.test(cleanSuffix)) {
-      showToast('error', 'Enter a valid alphanumeric suffix (e.g. Aa01).');
+      setCreateM2Err('Enter a valid alphanumeric suffix (e.g. Aa01).');
       return;
     }
     if (reqM2Pass.length < 6) {
-      showToast('error', 'Initial password must be at least 6 characters.');
+      setCreateM2Err('Password must be at least 6 characters.');
       return;
     }
     if (reqM2Pass !== reqM2ConfirmPass) {
-      showToast('error', 'Passwords do not match.');
+      setCreateM2Err('Passwords do not match.');
       return;
     }
     setSubmittingM2Req(true);
-    const res = await submitMaster2Request({
+    const res = await createMaster2Direct({
       suffix: cleanSuffix,
       displayName: reqM2Display.trim() || `${inheritedPrefix}${cleanSuffix}`,
-      initialPassword: reqM2Pass,
+      password: reqM2Pass,
       note: reqM2Note.trim(),
     });
     setSubmittingM2Req(false);
     if (!res.ok) {
-      showToast('error', res.error || 'Failed to submit Master 2 request.');
+      setCreateM2Err(res.error || 'Failed to create Master 2 account.');
       return;
     }
+    const createdUsername = res.username || `${inheritedPrefix}${cleanSuffix}`;
+    const createdPass = reqM2Pass;
     setReqM2Suffix('');
     setReqM2Display('');
     setReqM2Pass('');
@@ -275,7 +299,28 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
     setReqM2Note('');
     setShowRequestM2(false);
     await onRefresh();
-    showToast('success', t(lang, 'បានផ្ញើសំណើទៅ Owner Admin!', 'Master 2 request submitted to Owner Admin.'));
+    setCreatedCredentialModal({
+      roleLabel: 'MASTER_2',
+      username: createdUsername,
+      password: createdPass,
+      statusNote:
+        res.mode === 'created_active'
+          ? t(
+              lang,
+              'គណនី Master 2 សកម្មភ្លាមៗ និងអាចចូលប្រើ masterlotto12.win ឬទទួលប្រាក់ផ្ទេរបាន!',
+              'Master 2 account is ACTIVE immediately and appears in Wallet Transfer!'
+            )
+          : res.message ||
+            t(
+              lang,
+              'សំណើត្រូវបានផ្ញើទៅ Owner Admin ដើម្បីអនុម័តមុនពេលចូលប្រើ។',
+              'Submitted to Owner Admin for activation approval.'
+            ),
+    });
+    showToast(
+      'success',
+      res.message || t(lang, `បង្កើតគណនី Master 2 ${createdUsername} ជោគជ័យ!`, `Master 2 ${createdUsername} created!`)
+    );
   };
 
   const handleWalletTransferSubmit = async (e: React.FormEvent) => {
@@ -569,20 +614,30 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                 {t(lang, 'គណនី Master 2 ក្រោមឱវាទរបស់ខ្ញុំ', 'My Subordinate Master 2 Accounts')}
               </h2>
               <p className="text-xs text-purple-200/75 mt-0.5">
-                {t(
-                  lang,
-                  'Master 1 អាចស្នើសុំបង្កើត Master 2 ប៉ុន្តែការបើកដំណើរការត្រូវឆ្លងកាត់ Owner Admin',
-                  'Master 1 may submit Master 2 requests; credential activation is controlled by Owner Admin'
-                )}
+                {master.canCreateMaster2 ?? true
+                  ? t(
+                      lang,
+                      'Master 1 អាចបង្កើតគណនី Master 2 ដោយផ្ទាល់ក្រោមសិទ្ធិដែល Admin បានផ្តល់ឱ្យ',
+                      'Authorized Master 1 can create active subordinate Master 2 accounts directly (controlled by Owner Admin)'
+                    )
+                  : t(
+                      lang,
+                      'ការបង្កើតផ្ទាល់ត្រូវការការអនុម័តពី Owner Admin',
+                      'Direct creation disabled by Admin — new Master 2 accounts require Admin approval'
+                    )}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setShowRequestM2(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              data-testid="open-create-master2-btn"
+              onClick={() => {
+                setCreateM2Err(null);
+                setShowRequestM2(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-[#120b2e] text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{t(lang, 'ស្នើសុំបង្កើត Master 2', 'Request Master 2 Account')}</span>
+              <span>{t(lang, '+ បង្កើត Master 2', '+ Create Master 2')}</span>
             </button>
           </div>
 
@@ -1069,7 +1124,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                       value={
                         walletTargetId ||
                         (walletTargetType === 'master2'
-                          ? dataset.subMaster2List[0]?.id || ''
+                          ? dataset.subMaster2List.find((m2) => m2.status === 'active')?.id || ''
                           : dataset.players[0]?.id || '')
                       }
                       onChange={(e) => {
@@ -1080,14 +1135,16 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                       className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
                     >
                       {walletTargetType === 'master2' ? (
-                        dataset.subMaster2List.length === 0 ? (
-                          <option value="">No Master 2 accounts</option>
+                        dataset.subMaster2List.filter((m2) => m2.status === 'active').length === 0 ? (
+                          <option value="">No active Master 2 accounts</option>
                         ) : (
-                          dataset.subMaster2List.map((m2) => (
-                            <option key={m2.id} value={m2.id}>
-                              {m2.username} ({m2.id}) — {formatKhr(m2.balance)}
-                            </option>
-                          ))
+                          dataset.subMaster2List
+                            .filter((m2) => m2.status === 'active')
+                            .map((m2) => (
+                              <option key={m2.id} value={m2.id}>
+                                {m2.username} ({m2.id}) — {formatKhr(m2.balance)}
+                              </option>
+                            ))
                         )
                       ) : dataset.players.length === 0 ? (
                         <option value="">No assigned players</option>
@@ -1493,97 +1550,184 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
         </div>
       )}
 
-      {/* Request Master 2 Modal (Master 1 Only) */}
+      {/* Create Master 2 Modal (Master 1 Only) */}
       {showRequestM2 && isMaster1 && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <form
             onSubmit={handleRequestM2Submit}
-            className="w-full max-w-md rounded-2xl bg-[#140f33] border border-amber-400/40 p-5 space-y-3"
+            className="w-full max-w-md rounded-2xl bg-[#140f33] border border-amber-400/40 p-6 space-y-3.5 shadow-2xl"
           >
-            <h3 className="text-sm font-black text-amber-300">Request Subordinate Master 2</h3>
-            <div>
-              <label className="block text-[11px] text-purple-200 mb-1">Inherited Prefix</label>
-              <input
-                type="text"
-                readOnly
-                value={inheritedPrefix}
-                className="w-full px-3 py-2 rounded-xl bg-[#0e0a26] border border-purple-500/25 text-xs font-mono text-amber-300 font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-purple-200 mb-1">Master 2 Suffix</label>
-              <input
-                type="text"
-                value={reqM2Suffix}
-                onChange={(e) => setReqM2Suffix(e.target.value)}
-                placeholder="e.g. Aa01"
-                required
-                className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
-              />
-              <div className="mt-1 text-[11px] text-purple-200">
-                Complete Username:{' '}
-                <strong className="font-mono text-emerald-300">
-                  {inheritedPrefix}
-                  {reqM2Suffix.trim()}
-                </strong>
-              </div>
-            </div>
-            <input
-              type="text"
-              value={reqM2Display}
-              onChange={(e) => setReqM2Display(e.target.value)}
-              placeholder="Display Name"
-              className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
-            />
-            <div className="relative">
-              <input
-                type={showReqM2Pass ? 'text' : 'password'}
-                value={reqM2Pass}
-                onChange={(e) => setReqM2Pass(e.target.value)}
-                placeholder="Initial password (min 6 chars)"
-                required
-                className="w-full pl-3 pr-9 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
-              />
-              <button
-                type="button"
-                onClick={() => setShowReqM2Pass((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-300 cursor-pointer"
-              >
-                {showReqM2Pass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-            <input
-              type={showReqM2Pass ? 'text' : 'password'}
-              value={reqM2ConfirmPass}
-              onChange={(e) => setReqM2ConfirmPass(e.target.value)}
-              placeholder="Confirm initial password"
-              required
-              className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
-            />
-            <input
-              type="text"
-              value={reqM2Note}
-              onChange={(e) => setReqM2Note(e.target.value)}
-              placeholder="Note for Owner Admin"
-              className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
-            />
-            <div className="flex justify-end gap-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-amber-300">
+                {t(lang, '+ បង្កើតគណនី Master 2', '+ Create Master 2')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowRequestM2(false)}
-                className="px-3 py-1.5 rounded-xl bg-purple-900/50 text-xs cursor-pointer"
+                className="text-purple-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {createM2Err && (
+              <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-3 text-xs text-rose-200">
+                {createM2Err}
+              </div>
+            )}
+
+            <div className="rounded-xl bg-[#1a1340] border border-purple-500/25 p-3 space-y-2.5">
+              <div className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
+                USERNAME
+              </div>
+              <div>
+                <label className="block text-[11px] text-purple-200 mb-1">
+                  {t(lang, 'បុព្វបទគណនី (Read-Only Prefix)', 'Username Prefix (Read-Only)')}
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={inheritedPrefix}
+                  data-testid="create-master2-prefix"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0e0a26] border border-purple-500/25 text-xs font-mono text-amber-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-purple-200 mb-1">
+                  {t(lang, 'ផ្នែកខាងក្រោយ (Editable Suffix)', 'New Username Suffix')}
+                </label>
+                <input
+                  type="text"
+                  data-testid="create-master2-suffix"
+                  value={reqM2Suffix}
+                  onChange={(e) => setReqM2Suffix(e.target.value)}
+                  placeholder="e.g. Aa01"
+                  required
+                  className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                />
+                <div className="mt-1 text-[11px] text-purple-200">
+                  {t(lang, 'ឈ្មោះពេញ:', 'Complete Username Preview:')}{' '}
+                  <strong data-testid="create-master2-preview" className="font-mono text-emerald-300">
+                    {inheritedPrefix}
+                    {reqM2Suffix.trim()}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#1a1340] border border-purple-500/25 p-3 space-y-2.5">
+              <div className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
+                PASSWORD &amp; CONFIRM PASSWORD
+              </div>
+              <div>
+                <label className="block text-[11px] text-purple-200 mb-1">Password</label>
+                <div className="relative">
+                  <input
+                    type={showReqM2Pass ? 'text' : 'password'}
+                    data-testid="create-master2-password"
+                    value={reqM2Pass}
+                    onChange={(e) => setReqM2Pass(e.target.value)}
+                    placeholder="Min 6 characters"
+                    required
+                    className="w-full pl-3 pr-9 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    data-testid="toggle-master2-password"
+                    onClick={() => setShowReqM2Pass((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-300 cursor-pointer"
+                  >
+                    {showReqM2Pass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] text-purple-200 mb-1">Confirm Password</label>
+                <input
+                  type={showReqM2Pass ? 'text' : 'password'}
+                  data-testid="create-master2-confirm"
+                  value={reqM2ConfirmPass}
+                  onChange={(e) => setReqM2ConfirmPass(e.target.value)}
+                  placeholder="Re-enter password"
+                  required
+                  className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowRequestM2(false)}
+                className="px-4 py-2 rounded-xl bg-purple-900/50 text-xs font-bold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
+                data-testid="create-master2-submit"
                 disabled={submittingM2Req}
-                className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-60"
               >
-                Submit Request
+                {submittingM2Req ? 'Creating...' : 'Create Master 2'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* One-Time Created Account Credential Reveal Modal */}
+      {createdCredentialModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#140f33] border border-emerald-400/45 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-2 text-emerald-300 font-black text-base">
+              <CheckCircle2 className="w-5 h-5" />
+              <span>Account Created ({createdCredentialModal.roleLabel})</span>
+            </div>
+            <p className="text-xs text-purple-200/90">{createdCredentialModal.statusNote}</p>
+            <div className="rounded-xl bg-[#1a1340] border border-purple-500/30 p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-purple-300">Username:</span>
+                <div className="flex items-center gap-2">
+                  <strong className="font-mono text-amber-300" data-testid="created-cred-username">
+                    {createdCredentialModal.username}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(createdCredentialModal.username)}
+                    className="p-1 rounded bg-purple-800/70 hover:bg-purple-700 cursor-pointer"
+                    title="Copy Username"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-purple-300">Initial Password (Shown Once):</span>
+                <div className="flex items-center gap-2">
+                  <strong className="font-mono text-white" data-testid="created-cred-password">
+                    {createdCredentialModal.password}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(createdCredentialModal.password)}
+                    className="p-1 rounded bg-purple-800/70 hover:bg-purple-700 cursor-pointer"
+                    title="Copy Password"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="close-created-cred-modal"
+              onClick={() => setCreatedCredentialModal(null)}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+            >
+              Done (Clear Password from Screen)
+            </button>
+          </div>
         </div>
       )}
     </div>
