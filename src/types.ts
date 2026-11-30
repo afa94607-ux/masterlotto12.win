@@ -184,6 +184,9 @@ export interface MasterReportPlayerRow {
   totalWagered: number;
   totalWinnings: number;
   playerNetWinLoss: number;
+  ownerProfit: number;
+  ownerLoss: number;
+  ownerNetWinLoss: number;
   betsCount: number;
   pendingCount: number;
   voidedCount: number;
@@ -191,7 +194,7 @@ export interface MasterReportPlayerRow {
 }
 
 export interface MasterReportsResponse {
-  scope: 'direct' | 'hierarchy';
+  scope: 'direct' | 'master2' | 'hierarchy';
   period: string;
   startDate: string | null;
   endDate: string | null;
@@ -201,6 +204,11 @@ export interface MasterReportsResponse {
     totalAcceptedWagers: number;
     totalPlayerWinnings: number;
     totalPlayerNetWinLoss: number;
+    totalSettledWagers: number;
+    totalActualPayouts: number;
+    ownerProfit: number;
+    ownerLoss: number;
+    ownerNetWinLoss: number;
     totalSettledBets: number;
     pendingBets: number;
     voidedBets: number;
@@ -224,6 +232,9 @@ export interface MasterPlayerReportDetailResponse {
     totalWagered: number;
     totalWinnings: number;
     playerNetWinLoss: number;
+    ownerProfit: number;
+    ownerLoss: number;
+    ownerNetWinLoss: number;
     settledCount: number;
     pendingCount: number;
     voidedCount: number;
@@ -239,6 +250,7 @@ export interface MasterPlayerReportDetailResponse {
     resultAnimal: string | null;
     payout: number;
     playerNetWinLoss: number;
+    ownerNetWinLoss: number;
   }>;
 }
 

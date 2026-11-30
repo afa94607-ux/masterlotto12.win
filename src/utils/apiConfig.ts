@@ -371,7 +371,7 @@ export async function updateMasterPlayerNickname(
 }
 
 export async function fetchMasterReports(params: {
-  scope?: 'direct' | 'hierarchy';
+  scope?: 'direct' | 'master2' | 'hierarchy';
   period: string;
   startDate?: string;
   endDate?: string;
@@ -457,4 +457,22 @@ export async function fetchMasterResults(params: {
     return { ok: false, error: data?.error || 'Failed to load result history.' };
   }
   return { ok: true, data };
+}
+
+export async function changeMasterOwnPassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ ok: boolean; message?: string; error?: string }> {
+  const res = await fetch(apiUrl('/api/master/profile/password'), {
+    method: 'POST',
+    headers: buildMasterAuthHeaders(true),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe<{ success?: boolean; message?: string; error?: string }>(res);
+  if (!res.ok || !data?.success) {
+    return { ok: false, error: data?.error || 'Failed to change password.' };
+  }
+  return { ok: true, message: data.message };
 }

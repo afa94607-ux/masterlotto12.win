@@ -26,7 +26,7 @@ interface MasterReportsPanelProps {
   lang: Language;
 }
 
-type SortKey = 'totalWagered' | 'totalWinnings' | 'playerNetWinLoss' | 'betsCount';
+type SortKey = 'totalWagered' | 'totalWinnings' | 'playerNetWinLoss' | 'ownerNetWinLoss' | 'betsCount';
 
 const formatKhr = (n: number) => `${Math.round(n).toLocaleString()}៛`;
 const formatSignedKhr = (n: number) => {
@@ -39,7 +39,10 @@ const formatSignedKhr = (n: number) => {
 export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, lang }) => {
   const isMaster1 = master.role === 'MASTER_1';
 
-  const [scope, setScope] = useState<'direct' | 'hierarchy'>(isMaster1 ? 'hierarchy' : 'direct');
+  const [reportView, setReportView] = useState<'player' | 'owner'>('player');
+  const [scope, setScope] = useState<'direct' | 'master2' | 'hierarchy'>(
+    isMaster1 ? 'hierarchy' : 'direct'
+  );
   const [period, setPeriod] = useState<ReportPeriodKey>('today');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -140,6 +143,11 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
     totalAcceptedWagers: 0,
     totalPlayerWinnings: 0,
     totalPlayerNetWinLoss: 0,
+    totalSettledWagers: 0,
+    totalActualPayouts: 0,
+    ownerProfit: 0,
+    ownerLoss: 0,
+    ownerNetWinLoss: 0,
     totalSettledBets: 0,
     pendingBets: 0,
     voidedBets: 0,
@@ -162,14 +170,48 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
               {t(lang, 'របាយការណ៍ និងវិភាគហិរញ្ញវត្ថុ', 'Reports & Analytics')}
             </h2>
             <p className="text-[11px] text-purple-300/80">
-              {t(
-                lang,
-                'ម៉ោងកម្ពុជា (Asia/Phnom_Penh) • ប្រាក់ឈ្នះ/ចាញ់សុទ្ធរបស់អ្នកលេង = ប្រាក់ឈ្នះសរុប - ប្រាក់ភ្នាល់សុទ្ធ',
-                'Asia/Phnom_Penh • Player Net Win/Loss = Total Winnings - Total Wagered (Pending & Voided excluded)'
-              )}
+              {reportView === 'owner'
+                ? t(
+                    lang,
+                    'ម៉ោងកម្ពុជា (Asia/Phnom_Penh) • ប្រាក់ចំណេញ/ខាតម្ចាស់ប្រព័ន្ធ = ប្រាក់ភ្នាល់ទូទាត់សុទ្ធ - ប្រាក់សងសរុប (មិនរាប់បញ្ចូល Pending/Void)',
+                    'Asia/Phnom_Penh • Owner Net P/L = Valid Settled Stakes - Actual Settled Payouts (Pending & Voided excluded)'
+                  )
+                : t(
+                    lang,
+                    'ម៉ោងកម្ពុជា (Asia/Phnom_Penh) • ប្រាក់ឈ្នះ/ចាញ់សុទ្ធរបស់អ្នកលេង = ប្រាក់ឈ្នះសរុប - ប្រាក់ភ្នាល់សុទ្ធ',
+                    'Asia/Phnom_Penh • Player Net Win/Loss = Total Winnings - Total Wagered (Pending & Voided excluded)'
+                  )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* Report Perspective Toggle: Player Win/Loss vs Owner Win/Loss */}
+            <div className="inline-flex rounded-xl bg-[#1c1545] border border-amber-400/35 p-1 text-xs">
+              <button
+                type="button"
+                data-testid="report-view-player"
+                onClick={() => setReportView('player')}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                  reportView === 'player'
+                    ? 'bg-purple-600 text-white'
+                    : 'text-purple-200 hover:text-white'
+                }`}
+              >
+                {t(lang, 'អ្នកលេង Win/Loss', 'Player Win/Loss')}
+              </button>
+              <button
+                type="button"
+                data-testid="report-view-owner"
+                onClick={() => setReportView('owner')}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                  reportView === 'owner'
+                    ? 'bg-amber-500 text-slate-950 font-black'
+                    : 'text-purple-200 hover:text-white'
+                }`}
+              >
+                {t(lang, 'ម្ចាស់ប្រព័ន្ធ Owner Win/Loss', 'Owner Win/Loss')}
+              </button>
+            </div>
+
             {isMaster1 ? (
               <div className="inline-flex rounded-xl bg-[#1c1545] border border-purple-500/30 p-1 text-xs">
                 <button
@@ -182,7 +224,19 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                       : 'text-purple-200 hover:text-white'
                   }`}
                 >
-                  {t(lang, 'អ្នកលេងផ្ទាល់', 'Direct Players Only')}
+                  {t(lang, 'អ្នកលេងផ្ទាល់', 'Direct Players')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="report-scope-master2"
+                  onClick={() => setScope('master2')}
+                  className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                    scope === 'master2'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-purple-200 hover:text-white'
+                  }`}
+                >
+                  {t(lang, 'Master 2 ក្រោមឱវាទ', 'Subordinate Master 2')}
                 </button>
                 <button
                   type="button"
@@ -194,7 +248,7 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                       : 'text-purple-200 hover:text-white'
                   }`}
                 >
-                  {t(lang, 'រចនាសម្ព័ន្ធទាំងមូល', 'Entire Authorized Hierarchy')}
+                  {t(lang, 'រចនាសម្ព័ន្ធទាំងមូល', 'All My Hierarchy')}
                 </button>
               </div>
             ) : (
@@ -303,8 +357,107 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
         )}
       </div>
 
-      {/* All Player Summary Report Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+      {/* Summary Report Cards (Player Win/Loss vs Owner Win/Loss) */}
+      {reportView === 'owner' ? (
+        <div
+          className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3"
+          data-testid="owner-summary-cards"
+        >
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'ភ្នាល់ទូទាត់សរុប', 'Total Settled Wagers')}
+            </div>
+            <div
+              data-testid="owner-summary-wagers"
+              className="text-lg font-black text-amber-300 mt-1 font-mono"
+            >
+              {formatKhr(summary.totalSettledWagers)}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'ប្រាក់សងសរុប', 'Total Actual Payouts')}
+            </div>
+            <div
+              data-testid="owner-summary-payouts"
+              className="text-lg font-black text-sky-300 mt-1 font-mono"
+            >
+              {formatKhr(summary.totalActualPayouts)}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'ប្រាក់ចំណេញម្ចាស់', 'Owner Profit')}
+            </div>
+            <div
+              data-testid="owner-summary-profit"
+              className="text-lg font-black text-emerald-300 mt-1 font-mono"
+            >
+              +{formatKhr(summary.ownerProfit)}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'ប្រាក់ខាតម្ចាស់', 'Owner Loss')}
+            </div>
+            <div
+              data-testid="owner-summary-loss"
+              className="text-lg font-black text-rose-300 mt-1 font-mono"
+            >
+              -{formatKhr(summary.ownerLoss)}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-amber-400/40 p-3.5">
+            <div className="text-[11px] text-amber-200 font-bold">
+              {t(lang, 'ឈ្នះ/ចាញ់សុទ្ធម្ចាស់', 'Owner Net Profit/Loss')}
+            </div>
+            <div
+              data-testid="owner-summary-net"
+              className={`text-lg font-black mt-1 font-mono ${
+                summary.ownerNetWinLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'
+              }`}
+            >
+              {formatSignedKhr(summary.ownerNetWinLoss)}
+            </div>
+            <div className="text-[10px] text-purple-300/80">
+              {summary.ownerNetWinLoss > 0
+                ? t(lang, 'ម្ចាស់ប្រព័ន្ធចំណេញ', 'Owner Profit')
+                : summary.ownerNetWinLoss < 0
+                  ? t(lang, 'ម្ចាស់ប្រព័ន្ធខាត', 'Owner Loss')
+                  : t(lang, 'ស្មើ', 'Even')}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'វិក្កយបត្រទូទាត់រួច', 'Total Settled Bets')}
+            </div>
+            <div className="text-lg font-black text-white mt-1 font-mono">
+              {summary.totalSettledBets}
+            </div>
+            <div className="text-[10px] text-purple-300/75">
+              Pending: {summary.pendingBets} • Void: {summary.voidedBets}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'អ្នកលេងសរុប', 'Total Players')}
+            </div>
+            <div className="text-lg font-black text-white mt-1 font-mono">
+              {summary.totalPlayers}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
+            <div className="text-[11px] text-purple-300">
+              {t(lang, 'រយៈពេលរបាយការណ៍', 'Selected Period')}
+            </div>
+            <div className="text-xs font-bold text-white mt-1.5 font-mono break-words">
+              {periodText}
+            </div>
+            <div className="text-[10px] text-purple-300/75 mt-0.5">Asia/Phnom_Penh</div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5">
           <div className="text-[11px] text-purple-300">{t(lang, 'អ្នកលេងសរុប', 'Total Players')}</div>
           <div data-testid="report-summary-players" className="text-xl font-black text-white mt-1 font-mono">
@@ -368,6 +521,7 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
           <div className="text-[10px] text-purple-300/75 mt-0.5">Asia/Phnom_Penh</div>
         </div>
       </div>
+      )}
 
       {/* Individual Player Report Table */}
       <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4 space-y-3">
@@ -415,7 +569,17 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                     onClick={() => handleToggleSort('playerNetWinLoss')}
                     className="inline-flex items-center gap-1 cursor-pointer hover:text-white"
                   >
-                    <span>{t(lang, 'ឈ្នះ/ចាញ់សុទ្ធ', 'Player Net Win/Loss')}</span>
+                    <span>{t(lang, 'អ្នកលេង Net W/L', 'Player Net Win/Loss')}</span>
+                    <ArrowUpDown className="w-3 h-3" />
+                  </button>
+                </th>
+                <th className="py-2.5 px-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSort('ownerNetWinLoss')}
+                    className="inline-flex items-center gap-1 cursor-pointer hover:text-white text-amber-300"
+                  >
+                    <span>{t(lang, 'ម្ចាស់ Owner Net W/L', 'Owner Net Win/Loss')}</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
@@ -436,7 +600,7 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
             <tbody className="divide-y divide-purple-500/15">
               {pagedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-purple-300/75">
+                  <td colSpan={12} className="py-8 text-center text-purple-300/75">
                     {loading
                       ? t(lang, 'កំពុងទាញយកទិន្នន័យ...', 'Loading report...')
                       : t(lang, 'មិនមានទិន្នន័យអ្នកលេងសម្រាប់លក្ខខណ្ឌនេះទេ។', 'No player records match the selected filters.')}
@@ -468,6 +632,13 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                       }`}
                     >
                       {formatSignedKhr(row.playerNetWinLoss)}
+                    </td>
+                    <td
+                      className={`py-2.5 px-3 text-right font-mono font-black ${
+                        row.ownerNetWinLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {formatSignedKhr(row.ownerNetWinLoss)}
                     </td>
                     <td className="py-2.5 px-3 text-center font-mono text-white">
                       {row.betsCount}
@@ -576,7 +747,7 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
 
             {playerDetail && (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                   <div className="rounded-xl bg-[#1c1545] border border-purple-500/25 p-3">
                     <div className="text-purple-300 text-[11px]">Total Wagered</div>
                     <div className="font-mono font-black text-amber-300 text-sm mt-0.5">
@@ -599,17 +770,27 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                       {formatSignedKhr(playerDetail.totals.playerNetWinLoss)}
                     </div>
                   </div>
+                  <div className="rounded-xl bg-[#1c1545] border border-amber-400/35 p-3">
+                    <div className="text-amber-200 text-[11px]">Owner Net Win/Loss</div>
+                    <div
+                      className={`font-mono font-black text-sm mt-0.5 ${
+                        playerDetail.totals.ownerNetWinLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {formatSignedKhr(playerDetail.totals.ownerNetWinLoss)}
+                    </div>
+                  </div>
                   <div className="rounded-xl bg-[#1c1545] border border-purple-500/25 p-3">
-                    <div className="text-purple-300 text-[11px]">Settled / Pending / Voided</div>
+                    <div className="text-purple-300 text-[11px]">Settled ({periodText})</div>
                     <div className="font-mono font-black text-white text-sm mt-0.5">
-                      {playerDetail.totals.settledCount} / {playerDetail.totals.pendingCount} /{' '}
-                      {playerDetail.totals.voidedCount}
+                      {playerDetail.totals.settledCount} / {playerDetail.totals.pendingCount}p /{' '}
+                      {playerDetail.totals.voidedCount}v
                     </div>
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs min-w-[680px]">
+                  <table className="w-full text-left text-xs min-w-[740px]">
                     <thead>
                       <tr className="border-b border-purple-500/25 text-purple-300 bg-[#1a1340]">
                         <th className="py-2 px-2.5">Round ID</th>
@@ -619,13 +800,14 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                         <th className="py-2 px-2.5 text-center">Status</th>
                         <th className="py-2 px-2.5 text-center">Result</th>
                         <th className="py-2 px-2.5 text-right">Payout</th>
-                        <th className="py-2 px-2.5 text-right">Net P/L</th>
+                        <th className="py-2 px-2.5 text-right">Player P/L</th>
+                        <th className="py-2 px-2.5 text-right text-amber-300">Owner P/L</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-purple-500/15">
                       {playerDetail.bets.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-6 text-center text-purple-300/75">
+                          <td colSpan={9} className="py-6 text-center text-purple-300/75">
                             No bets in this period.
                           </td>
                         </tr>
@@ -661,6 +843,13 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
                               }`}
                             >
                               {formatSignedKhr(b.playerNetWinLoss)}
+                            </td>
+                            <td
+                              className={`py-2 px-2.5 text-right font-mono font-bold ${
+                                b.ownerNetWinLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                              }`}
+                            >
+                              {formatSignedKhr(b.ownerNetWinLoss)}
                             </td>
                           </tr>
                         ))

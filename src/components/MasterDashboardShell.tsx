@@ -40,6 +40,7 @@ import type {
 } from '../types';
 import { NAV_LABELS, t } from '../i18n/masterStrings';
 import {
+  changeMasterOwnPassword,
   createMaster2Direct,
   createMasterPlayer,
   resetMasterPlayerPassword,
@@ -96,6 +97,15 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const [resetTarget, setResetTarget] = useState<MasterPlayerRow | null>(null);
   const [resetPass, setResetPass] = useState('');
   const [resettingPass, setResettingPass] = useState(false);
+
+  // Master Self-Service Change Password State (My Profile)
+  const [profileCurrentPass, setProfileCurrentPass] = useState('');
+  const [profileNewPass, setProfileNewPass] = useState('');
+  const [profileConfirmPass, setProfileConfirmPass] = useState('');
+  const [showProfilePass, setShowProfilePass] = useState(false);
+  const [changingProfilePass, setChangingProfilePass] = useState(false);
+  const [profilePassErr, setProfilePassErr] = useState<string | null>(null);
+  const [profilePassSuccess, setProfilePassSuccess] = useState<string | null>(null);
 
   // Create Master 2 Modal (Master 1 only)
   const [showRequestM2, setShowRequestM2] = useState(false);
@@ -290,6 +300,61 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
     setResetPass('');
     setResetTarget(null);
     showToast('success', `Password updated for ${resetTarget.username}.`);
+  };
+
+  const handleResetProfilePasswordForm = () => {
+    setProfileCurrentPass('');
+    setProfileNewPass('');
+    setProfileConfirmPass('');
+    setProfilePassErr(null);
+    setProfilePassSuccess(null);
+    setShowProfilePass(false);
+  };
+
+  const handleProfilePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfilePassErr(null);
+    setProfilePassSuccess(null);
+
+    if (!profileCurrentPass) {
+      setProfilePassErr(
+        t(lang, 'សូមបញ្ចូលពាក្យសម្ងាត់បច្ចុប្បន្ន!', 'Current password is required.')
+      );
+      return;
+    }
+    if (profileNewPass.length < 6) {
+      setProfilePassErr(
+        t(lang, 'ពាក្យសម្ងាត់ថ្មីត្រូវមានយ៉ាងតិច ៦ តួអក្សរ!', 'New password must be at least 6 characters.')
+      );
+      return;
+    }
+    if (profileNewPass !== profileConfirmPass) {
+      setProfilePassErr(
+        t(lang, 'ពាក្យសម្ងាត់បញ្ជាក់មិនត្រូវគ្នាទេ!', 'Confirm new password does not match.')
+      );
+      return;
+    }
+
+    setChangingProfilePass(true);
+    const res = await changeMasterOwnPassword({
+      currentPassword: profileCurrentPass,
+      newPassword: profileNewPass,
+      confirmPassword: profileConfirmPass,
+    });
+    setChangingProfilePass(false);
+
+    if (!res.ok) {
+      setProfilePassErr(res.error || 'Failed to update password.');
+      return;
+    }
+
+    setProfileCurrentPass('');
+    setProfileNewPass('');
+    setProfileConfirmPass('');
+    const successMsg =
+      res.message || t(lang, 'ផ្លាស់ប្តូរពាក្យសម្ងាត់បានជោគជ័យ!', 'Password updated successfully!');
+    setProfilePassSuccess(successMsg);
+    showToast('success', successMsg);
   };
 
   const handleRequestM2Submit = async (e: React.FormEvent) => {
@@ -1402,39 +1467,159 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
           )}
 
           {activeTab === 'profile' && (
-            <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-5 max-w-xl space-y-3 text-xs">
-              <h2 className="text-base font-black text-amber-300 flex items-center gap-2">
-                <Crown className="w-4 h-4" />
-                <span>{t(lang, 'ព័ត៌មានគណនី Master', 'Master Account Profile')}</span>
-              </h2>
-              <div className="grid grid-cols-2 gap-3 bg-[#1c1545] rounded-xl p-4 border border-purple-500/20">
-                <div>
-                  <div className="text-purple-300">Account ID</div>
-                  <div className="font-mono font-bold text-white mt-0.5">{master.id}</div>
-                </div>
-                <div>
-                  <div className="text-purple-300">Role</div>
-                  <div className="font-mono font-bold text-amber-300 mt-0.5">{master.role}</div>
-                </div>
-                <div>
-                  <div className="text-purple-300">Username</div>
-                  <div className="font-bold text-white mt-0.5">{master.username}</div>
-                </div>
-                <div>
-                  <div className="text-purple-300">Parent Master</div>
-                  <div className="font-mono text-purple-200 mt-0.5">
-                    {master.parentMasterId || 'OWNER-ADMIN'}
+            <div className="space-y-4 max-w-xl text-xs" data-testid="master-profile-panel">
+              <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-5 space-y-3">
+                <h2 className="text-base font-black text-amber-300 flex items-center gap-2">
+                  <Crown className="w-4 h-4" />
+                  <span>{t(lang, 'ព័ត៌មានគណនី Master', 'Master Account Profile')}</span>
+                </h2>
+                <div className="grid grid-cols-2 gap-3 bg-[#1c1545] rounded-xl p-4 border border-purple-500/20">
+                  <div>
+                    <div className="text-purple-300">Account ID</div>
+                    <div className="font-mono font-bold text-white mt-0.5">{master.id}</div>
+                  </div>
+                  <div>
+                    <div className="text-purple-300">Role</div>
+                    <div className="font-mono font-bold text-amber-300 mt-0.5">{master.role}</div>
+                  </div>
+                  <div>
+                    <div className="text-purple-300 flex items-center gap-1">
+                      <span>Username</span>
+                      <Lock className="w-3 h-3 text-amber-300" />
+                    </div>
+                    <div
+                      data-testid="profile-readonly-username"
+                      className="font-bold text-white mt-0.5 font-mono"
+                    >
+                      {master.username}
+                    </div>
+                    <div className="text-[10px] text-purple-300/75 mt-0.5">
+                      {t(
+                        lang,
+                        'ចាក់សោ (គ្រប់គ្រងដោយ Owner Admin)',
+                        'Read-only (Controlled by Owner Admin)'
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-purple-300">Parent Master</div>
+                    <div className="font-mono text-purple-200 mt-0.5">
+                      {master.parentMasterId || 'OWNER-ADMIN'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-purple-300">Status</div>
+                    <div className="text-emerald-300 font-bold mt-0.5">{master.status}</div>
+                  </div>
+                  <div>
+                    <div className="text-purple-300">Last Login</div>
+                    <div className="font-mono text-purple-200 mt-0.5">{master.lastLogin || '—'}</div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-purple-300">Status</div>
-                  <div className="text-emerald-300 font-bold mt-0.5">{master.status}</div>
-                </div>
-                <div>
-                  <div className="text-purple-300">Last Login</div>
-                  <div className="font-mono text-purple-200 mt-0.5">{master.lastLogin || '—'}</div>
-                </div>
               </div>
+
+              {/* Change Password / ប្តូរពាក្យសម្ងាត់ */}
+              <form
+                onSubmit={handleProfilePasswordSubmit}
+                data-testid="master-change-password-form"
+                className="rounded-2xl bg-[#140f33] border border-amber-400/35 p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-amber-300 flex items-center gap-2">
+                    <Key className="w-4 h-4" />
+                    <span>{t(lang, 'ប្តូរពាក្យសម្ងាត់ / Change Password', 'Change Password / ប្តូរពាក្យសម្ងាត់')}</span>
+                  </h3>
+                  <button
+                    type="button"
+                    data-testid="toggle-profile-password-visibility"
+                    onClick={() => setShowProfilePass((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] text-purple-200 hover:text-white cursor-pointer"
+                  >
+                    {showProfilePass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{showProfilePass ? t(lang, 'លាក់', 'Hide') : t(lang, 'បង្ហាញ', 'Show')}</span>
+                  </button>
+                </div>
+
+                {profilePassErr && (
+                  <div
+                    data-testid="profile-password-error"
+                    className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-xs text-rose-200 flex items-center gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{profilePassErr}</span>
+                  </div>
+                )}
+                {profilePassSuccess && (
+                  <div
+                    data-testid="profile-password-success"
+                    className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{profilePassSuccess}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-bold text-purple-200 mb-1">
+                    {t(lang, 'ពាក្យសម្ងាត់បច្ចុប្បន្ន (Current Password)', 'Current Password')}
+                  </label>
+                  <input
+                    type={showProfilePass ? 'text' : 'password'}
+                    data-testid="profile-current-password"
+                    value={profileCurrentPass}
+                    onChange={(e) => setProfileCurrentPass(e.target.value)}
+                    placeholder="Enter current password"
+                    className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-purple-200 mb-1">
+                    {t(lang, 'ពាក្យសម្ងាត់ថ្មី (New Password)', 'New Password')}
+                  </label>
+                  <input
+                    type={showProfilePass ? 'text' : 'password'}
+                    data-testid="profile-new-password"
+                    value={profileNewPass}
+                    onChange={(e) => setProfileNewPass(e.target.value)}
+                    placeholder="Min 6 characters"
+                    className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-purple-200 mb-1">
+                    {t(lang, 'បញ្ជាក់ពាក្យសម្ងាត់ថ្មី (Confirm New Password)', 'Confirm New Password')}
+                  </label>
+                  <input
+                    type={showProfilePass ? 'text' : 'password'}
+                    data-testid="profile-confirm-password"
+                    value={profileConfirmPass}
+                    onChange={(e) => setProfileConfirmPass(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full px-3 py-2 rounded-xl bg-[#1c1545] border border-purple-500/35 text-xs text-white"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    data-testid="profile-password-cancel"
+                    onClick={handleResetProfilePasswordForm}
+                    className="px-4 py-2 rounded-xl bg-purple-900/50 hover:bg-purple-800/60 text-xs font-bold text-purple-200 cursor-pointer"
+                  >
+                    {t(lang, 'បោះបង់', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="profile-password-submit"
+                    disabled={changingProfilePass}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-60"
+                  >
+                    {changingProfilePass
+                      ? t(lang, 'កំពុងរក្សាទុក...', 'Saving...')
+                      : t(lang, 'រក្សាទុកពាក្យសម្ងាត់ថ្មី', 'Save New Password')}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
         </main>
