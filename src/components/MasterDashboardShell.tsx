@@ -48,16 +48,19 @@ import {
   submitMasterWalletTransfer,
   updateMasterPlayerNickname,
   updateMasterPlayerStatus,
+  type OverviewFilterParams,
 } from '../utils/apiConfig';
 import { MasterReportsPanel } from './MasterReportsPanel';
 import { MasterResultsPanel } from './MasterResultsPanel';
+import { DateFilterBar, type DateFilterValue } from './DateFilterBar';
 
 interface MasterDashboardShellProps {
   master: MasterAccount;
   dataset: MasterDashboardDataset;
   lang: Language;
   isRefreshing: boolean;
-  onRefresh: () => Promise<void>;
+  overviewError?: string | null;
+  onRefresh: (filter?: OverviewFilterParams) => Promise<void>;
   onToggleLang: () => void;
   onLogout: () => void;
 }
@@ -69,6 +72,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   dataset,
   lang,
   isRefreshing,
+  overviewError,
   onRefresh,
   onToggleLang,
   onLogout,
@@ -81,6 +85,42 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
   const [notifOpen, setNotifOpen] = useState(false);
   const [playerQuery, setPlayerQuery] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const [overviewFilter, setOverviewFilter] = useState<DateFilterValue>({
+    period: 'all',
+    year: 'all',
+    month: 'all',
+    day: 'all',
+    startDate: '',
+    endDate: '',
+  });
+
+  const toOverviewParams = (f: DateFilterValue): OverviewFilterParams => ({
+    period: f.period,
+    year: f.year !== 'all' ? f.year : undefined,
+    month: f.month !== 'all' ? f.month : undefined,
+    day: f.day !== 'all' ? f.day : undefined,
+    startDate: f.period === 'custom' ? f.startDate : undefined,
+    endDate: f.period === 'custom' ? f.endDate : undefined,
+  });
+
+  const applyOverviewFilter = (next: DateFilterValue) => {
+    setOverviewFilter(next);
+    if (next.period === 'custom' && (!next.startDate || !next.endDate)) return;
+    void onRefresh(toOverviewParams(next));
+  };
+
+  const resetOverviewFilter = () => {
+    const def: DateFilterValue = {
+      period: 'all',
+      year: 'all',
+      month: 'all',
+      day: 'all',
+      startDate: '',
+      endDate: '',
+    };
+    setOverviewFilter(def);
+    void onRefresh(toOverviewParams(def));
+  };
 
   // Create New Player Modal State (Available for BOTH Master 1 and Master 2)
   const [showCreatePlayer, setShowCreatePlayer] = useState(false);
@@ -490,66 +530,93 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
   const renderSummaryCards = () => {
     const s = dataset.summary;
+    const playerNet = s.playerNetWinLoss ?? -s.netWinLoss;
+    const ownerNet = s.ownerNetWinLoss ?? s.netWinLoss;
+    const periodLabel =
+      dataset.startDate && dataset.endDate
+        ? dataset.startDate === dataset.endDate
+          ? dataset.startDate
+          : `${dataset.startDate} → ${dataset.endDate}`
+        : t(lang, 'ទាំងអស់', 'All Time');
+
     const cards = [
       {
-        labelKm: isMaster1 ? 'អ្នកលេងផ្ទាល់សរុប' : 'អ្នកលេងបានចាត់តាំងសរុប',
-        labelEn: isMaster1 ? 'Total Direct Players' : 'Total Assigned Players',
+        labelKm: isMaster1 ? 'អ្នកលេងផ្ទាល់សរុប (បច្ចុប្បន្ន)' : 'អ្នកលេងបានចាត់តាំងសរុប (បច្ចុប្បន្ន)',
+        labelEn: isMaster1 ? 'Total Direct Players (Current)' : 'Total Assigned Players (Current)',
         value: String(s.totalPlayers),
+        sub: t(lang, 'គណនីបច្ចុប្បន្ន', 'Live Account State'),
         accent: 'border-purple-400/35 text-white',
       },
       {
-        labelKm: isMaster1 ? 'អ្នកលេងផ្ទាល់សកម្ម' : 'អ្នកលេងសកម្ម',
-        labelEn: isMaster1 ? 'Active Direct Players' : 'Active Players',
+        labelKm: isMaster1 ? 'អ្នកលេងផ្ទាល់សកម្ម (បច្ចុប្បន្ន)' : 'អ្នកលេងសកម្ម (បច្ចុប្បន្ន)',
+        labelEn: isMaster1 ? 'Active Direct Players (Current)' : 'Active Players (Current)',
         value: String(s.activePlayers),
+        sub: t(lang, 'ស្ថានភាពសកម្ម', 'Active Status'),
         accent: 'border-emerald-400/35 text-emerald-300',
       },
       ...(isMaster1
         ? [
             {
-              labelKm: 'គណនី Master 2 ក្រោមឱវាទ',
-              labelEn: 'Subordinate Master 2 Accounts',
+              labelKm: 'គណនី Master 2 ក្រោមឱវាទ (បច្ចុប្បន្ន)',
+              labelEn: 'Subordinate Master 2 Accounts (Current)',
               value: String(s.subordinateMaster2Count),
+              sub: t(lang, 'គណនីក្រោមឱវាទ', 'Subordinate M2'),
               accent: 'border-amber-400/40 text-amber-300',
             },
           ]
         : []),
       {
-        labelKm: isMaster1 ? 'សមតុល្យអ្នកលេងផ្ទាល់' : 'សមតុល្យអ្នកលេងបានចាត់តាំង',
-        labelEn: isMaster1 ? 'Direct Player Balances' : 'Assigned Player Balances',
+        labelKm: isMaster1 ? 'សមតុល្យអ្នកលេងផ្ទាល់ (បច្ចុប្បន្ន)' : 'សមតុល្យអ្នកលេងបានចាត់តាំង (បច្ចុប្បន្ន)',
+        labelEn: isMaster1 ? 'Direct Player Balances (Current)' : 'Assigned Player Balances (Current)',
         value: formatKhr(s.totalPlayerBalances),
+        sub: t(lang, 'សមតុល្យបច្ចុប្បន្ន', 'Live Wallet Total'),
         accent: 'border-blue-400/35 text-blue-300',
       },
       {
         labelKm: 'ប្រាក់ដាក់ដែលអនុញ្ញាត',
         labelEn: 'Authorized Deposits',
         value: formatKhr(s.authorizedDeposits),
+        sub: periodLabel,
         accent: 'border-emerald-500/30 text-emerald-400',
       },
       {
         labelKm: 'ប្រាក់ដកដែលអនុញ្ញាត',
         labelEn: 'Authorized Withdrawals',
         value: formatKhr(s.authorizedWithdrawals),
+        sub: periodLabel,
         accent: 'border-amber-500/30 text-amber-300',
       },
       {
-        labelKm: 'សកម្មភាពភ្នាល់',
+        labelKm: 'សកម្មភាពភ្នាល់ (Settled)',
         labelEn: 'Betting Activity',
         value: formatKhr(s.bettingTurnover),
+        sub: `${s.settledBetsCount ?? 0} settled • ${s.pendingBetsCount ?? 0} pending (${periodLabel})`,
         accent: 'border-indigo-400/35 text-indigo-300',
       },
       {
-        labelKm: 'សង្ខេបឈ្នះ/ចាញ់',
-        labelEn: 'Win/Loss Summary',
-        value: `${s.netWinLoss >= 0 ? '+' : ''}${formatKhr(s.netWinLoss)}`,
+        labelKm: 'អ្នកលេង Win/Loss',
+        labelEn: 'Player Win/Loss',
+        value: `${playerNet > 0 ? '+' : playerNet < 0 ? '-' : ''}${formatKhr(Math.abs(playerNet))}`,
+        sub: periodLabel,
         accent:
-          s.netWinLoss >= 0
+          playerNet >= 0
+            ? 'border-emerald-400/40 text-emerald-300'
+            : 'border-rose-400/40 text-rose-300',
+      },
+      {
+        labelKm: 'ម្ចាស់ប្រព័ន្ធ Owner Win/Loss',
+        labelEn: 'Owner Win/Loss',
+        value: `${ownerNet > 0 ? '+' : ownerNet < 0 ? '-' : ''}${formatKhr(Math.abs(ownerNet))}`,
+        sub: periodLabel,
+        accent:
+          ownerNet >= 0
             ? 'border-emerald-400/40 text-emerald-400'
             : 'border-rose-400/40 text-rose-400',
       },
     ];
 
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {cards.map((c) => (
           <div
             key={c.labelEn}
@@ -559,6 +626,7 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
               {t(lang, c.labelKm, c.labelEn)}
             </div>
             <div className="text-xl font-black font-mono mt-2">{c.value}</div>
+            <div className="text-[10px] text-purple-300/75 mt-1 font-mono">{c.sub}</div>
           </div>
         ))}
       </div>
@@ -1140,8 +1208,43 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
         )}
 
         <main className="flex-1 min-w-0 p-4 sm:p-6 space-y-5">
+          {overviewError && (
+            <div
+              data-testid="overview-error-banner"
+              className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2"
+            >
+              <span>{overviewError}</span>
+              <button
+                type="button"
+                onClick={() => void onRefresh(toOverviewParams(overviewFilter))}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {activeTab === 'dashboard' && (
             <div className="space-y-5" data-testid="master-dashboard-view">
+              <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-bold text-purple-200">
+                  {t(lang, 'រយៈពេលសកម្មភាពផ្ទាំងគ្រប់គ្រង', 'Dashboard Activity Period')}{' '}
+                  <span className="text-purple-300/75 font-normal">
+                    ({t(lang, 'សមតុល្យបច្ចុប្បន្នមិនផ្លាស់ប្តូរទេ', 'Current balances remain live')})
+                  </span>
+                </div>
+                <DateFilterBar
+                  lang={lang}
+                  compact
+                  value={overviewFilter}
+                  availableYears={dataset.availableYears}
+                  loading={isRefreshing}
+                  onChange={applyOverviewFilter}
+                  onCheckReport={() => void onRefresh(toOverviewParams(overviewFilter))}
+                  onReset={resetOverviewFilter}
+                  onRefresh={() => void onRefresh(toOverviewParams(overviewFilter))}
+                />
+              </div>
               {renderSummaryCards()}
               {renderPlayersSection()}
               {isMaster1 && renderMaster2Section()}
@@ -1150,22 +1253,43 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
           {activeTab === 'wallet' && (
             <div className="space-y-5" data-testid="master-wallet-view">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3.5">
+              <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-bold text-purple-200">
+                  {t(lang, 'រយៈពេលប្រវត្តិកាបូបលុយ', 'Wallet History & Movement Period')}{' '}
+                  <span className="text-purple-300/75 font-normal">
+                    ({t(lang, 'សមតុល្យបច្ចុប្បន្នជាទិន្នន័យពិតបច្ចុប្បន្ន', 'Current Available Funds is always live')})
+                  </span>
+                </div>
+                <DateFilterBar
+                  lang={lang}
+                  compact
+                  value={overviewFilter}
+                  availableYears={dataset.availableYears}
+                  loading={isRefreshing}
+                  onChange={applyOverviewFilter}
+                  onCheckReport={() => void onRefresh(toOverviewParams(overviewFilter))}
+                  onReset={resetOverviewFilter}
+                  onRefresh={() => void onRefresh(toOverviewParams(overviewFilter))}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3.5">
                 <div className="rounded-2xl bg-[#140f33] border border-amber-400/45 p-4">
                   <div className="text-xs text-purple-200/80">
-                    {t(lang, 'សមតុល្យកាបូបលុយ', 'Available Funds')}
+                    {t(lang, 'សមតុល្យកាបូបលុយបច្ចុប្បន្ន', 'Current Available Funds')}
                   </div>
                   <div data-testid="wallet-available-funds" className="text-xl font-black font-mono text-emerald-300 mt-1.5">
                     {formatKhr(dataset.walletSummary.balance)}
                   </div>
+                  <div className="text-[10px] text-emerald-300/75 mt-1">LIVE BALANCE</div>
                 </div>
                 <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
                   <div className="text-xs text-purple-200/80">
                     {isMaster1
-                      ? t(lang, 'ទទួលបានពី Admin', 'Funds Received from Admin')
-                      : t(lang, 'ប្រាក់ទទួលបាន', 'Funds Received')}
+                      ? t(lang, 'ទទួលបានសរុប (Admin)', 'Total Funds Received')
+                      : t(lang, 'ទទួលបានសរុប', 'Total Funds Received')}
                   </div>
-                  <div className="text-lg font-black font-mono text-white mt-1.5">
+                  <div data-testid="wallet-funds-received" className="text-lg font-black font-mono text-white mt-1.5">
                     {formatKhr(
                       isMaster1
                         ? dataset.walletSummary.fundsReceivedFromAdmin
@@ -1173,30 +1297,57 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
                     )}
                   </div>
                 </div>
-                {isMaster1 && (
-                  <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
-                    <div className="text-xs text-purple-200/80">
-                      {t(lang, 'ផ្ទេរទៅ Master 2', 'Transferred to Master 2')}
-                    </div>
-                    <div className="text-lg font-black font-mono text-amber-300 mt-1.5">
-                      {formatKhr(dataset.walletSummary.fundsTransferredToMaster2)}
-                    </div>
-                  </div>
-                )}
                 <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
                   <div className="text-xs text-purple-200/80">
-                    {t(lang, 'ផ្ទេរទៅអ្នកលេង', 'Transferred to Players')}
+                    {t(lang, 'ផ្ទេរចេញសរុប', 'Total Transferred Out')}
                   </div>
-                  <div className="text-lg font-black font-mono text-blue-300 mt-1.5">
-                    {formatKhr(dataset.walletSummary.fundsTransferredToPlayers)}
+                  <div data-testid="wallet-funds-transferred" className="text-lg font-black font-mono text-blue-300 mt-1.5">
+                    {formatKhr(
+                      dataset.walletSummary.fundsTransferredOut ??
+                        dataset.walletSummary.fundsTransferredToMaster2 +
+                          dataset.walletSummary.fundsTransferredToPlayers
+                    )}
+                  </div>
+                  {isMaster1 && (
+                    <div className="text-[10px] text-purple-300/75 mt-1 font-mono">
+                      M2: {formatKhr(dataset.walletSummary.fundsTransferredToMaster2)} • P:{' '}
+                      {formatKhr(dataset.walletSummary.fundsTransferredToPlayers)}
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
+                  <div className="text-xs text-purple-200/80">
+                    {t(lang, 'ប្រាក់ដក/ត្រឡប់សរុប', 'Funds Recovered / Withdrawn')}
+                  </div>
+                  <div data-testid="wallet-funds-recovered" className="text-lg font-black font-mono text-purple-200 mt-1.5">
+                    {formatKhr(dataset.walletSummary.fundsReturned)}
                   </div>
                 </div>
                 <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
                   <div className="text-xs text-purple-200/80">
-                    {t(lang, 'ប្រាក់ត្រឡប់មកវិញ', 'Funds Returned')}
+                    {t(lang, 'ប្រតិបត្តិការរង់ចាំ', 'Pending Transactions')}
                   </div>
-                  <div className="text-lg font-black font-mono text-purple-200 mt-1.5">
-                    {formatKhr(dataset.walletSummary.fundsReturned)}
+                  <div data-testid="wallet-pending-tx" className="text-lg font-black font-mono text-amber-300 mt-1.5">
+                    {dataset.walletSummary.pendingTransactionsCount ?? 0}
+                  </div>
+                  <div className="text-[10px] text-purple-300/75 mt-1 font-mono">
+                    {formatKhr(dataset.walletSummary.pendingTransactionsAmount ?? 0)}
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-4">
+                  <div className="text-xs text-purple-200/80">
+                    {t(lang, 'ចលនាកាបូបសុទ្ធ (រយៈពេល)', 'Net Wallet Movement')}
+                  </div>
+                  <div
+                    data-testid="wallet-net-movement"
+                    className={`text-lg font-black font-mono mt-1.5 ${
+                      (dataset.walletSummary.netWalletMovement ?? 0) >= 0
+                        ? 'text-emerald-300'
+                        : 'text-rose-300'
+                    }`}
+                  >
+                    {(dataset.walletSummary.netWalletMovement ?? 0) > 0 ? '+' : ''}
+                    {formatKhr(dataset.walletSummary.netWalletMovement ?? 0)}
                   </div>
                 </div>
               </div>
@@ -1438,7 +1589,13 @@ export const MasterDashboardShell: React.FC<MasterDashboardShellProps> = ({
 
           {activeTab === 'results' && <MasterResultsPanel lang={lang} />}
 
-          {activeTab === 'reports' && <MasterReportsPanel master={master} lang={lang} />}
+          {activeTab === 'reports' && (
+            <MasterReportsPanel
+              master={master}
+              lang={lang}
+              availableYears={dataset.availableYears}
+            />
+          )}
 
           {activeTab === 'activity' && (
             <div className="rounded-2xl bg-[#140f33] border border-purple-500/30 p-5">

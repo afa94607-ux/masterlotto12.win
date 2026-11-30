@@ -179,45 +179,76 @@ export async function logoutMasterSession(): Promise<void> {
   }
 }
 
-export async function fetchMasterOverview(): Promise<{
+export interface OverviewFilterParams {
+  period?: string;
+  year?: string;
+  month?: string;
+  day?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export async function fetchMasterOverview(params?: OverviewFilterParams): Promise<{
   ok: boolean;
   unauthorized?: boolean;
+  error?: string;
   master?: MasterAccount;
   dataset?: MasterDashboardDataset;
 }> {
-  const res = await fetch(apiUrl('/api/master/overview'), {
-    headers: buildMasterAuthHeaders(false),
-    credentials: 'include',
-  });
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, unauthorized: true };
-  }
-  const data = await parseJsonSafe<MasterDashboardDataset & { master?: MasterAccount }>(res);
-  if (!res.ok || !data) {
-    return { ok: false };
-  }
-  return {
-    ok: true,
-    master: data.master,
-    dataset: {
-      summary: data.summary,
-      walletSummary: data.walletSummary || {
-        balance: data.master?.balance || 0,
-        fundsReceivedFromAdmin: 0,
-        fundsReceived: 0,
-        fundsTransferredToMaster2: 0,
-        fundsTransferredToPlayers: 0,
-        fundsReturned: 0,
+  const qs = new URLSearchParams();
+  if (params?.period) qs.set('period', params.period);
+  if (params?.year) qs.set('year', params.year);
+  if (params?.month) qs.set('month', params.month);
+  if (params?.day) qs.set('day', params.day);
+  if (params?.startDate) qs.set('startDate', params.startDate);
+  if (params?.endDate) qs.set('endDate', params.endDate);
+  const query = qs.toString();
+
+  try {
+    const res = await fetch(apiUrl(`/api/master/overview${query ? `?${query}` : ''}`), {
+      headers: buildMasterAuthHeaders(false),
+      credentials: 'include',
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, unauthorized: true };
+    }
+    const data = await parseJsonSafe<MasterDashboardDataset & { master?: MasterAccount; error?: string }>(res);
+    if (!res.ok || !data) {
+      return { ok: false, error: data?.error || `HTTP ${res.status}: Failed to load overview.` };
+    }
+    return {
+      ok: true,
+      master: data.master,
+      dataset: {
+        period: data.period,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        availableYears: data.availableYears || [],
+        summary: data.summary,
+        walletSummary: data.walletSummary || {
+          balance: data.master?.balance || 0,
+          fundsReceivedFromAdmin: 0,
+          fundsReceived: 0,
+          fundsTransferredToMaster2: 0,
+          fundsTransferredToPlayers: 0,
+          fundsTransferredOut: 0,
+          fundsReturned: 0,
+          pendingTransactionsCount: 0,
+          pendingTransactionsAmount: 0,
+          netWalletMovement: 0,
+        },
+        walletLedger: data.walletLedger || [],
+        players: data.players || [],
+        subMaster2List: data.subMaster2List || [],
+        masterRequests: data.masterRequests || [],
+        transactions: data.transactions || [],
+        bets: data.bets || [],
+        activities: data.activities || [],
       },
-      walletLedger: data.walletLedger || [],
-      players: data.players || [],
-      subMaster2List: data.subMaster2List || [],
-      masterRequests: data.masterRequests || [],
-      transactions: data.transactions || [],
-      bets: data.bets || [],
-      activities: data.activities || [],
-    },
-  };
+    };
+  } catch {
+    return { ok: false, error: 'Network error loading dashboard & wallet data.' };
+  }
 }
 
 export async function createMasterPlayer(payload: {
@@ -373,6 +404,9 @@ export async function updateMasterPlayerNickname(
 export async function fetchMasterReports(params: {
   scope?: 'direct' | 'master2' | 'hierarchy';
   period: string;
+  year?: string;
+  month?: string;
+  day?: string;
   startDate?: string;
   endDate?: string;
   search?: string;
@@ -384,6 +418,9 @@ export async function fetchMasterReports(params: {
   const qs = new URLSearchParams();
   if (params.scope) qs.set('scope', params.scope);
   qs.set('period', params.period);
+  if (params.year) qs.set('year', params.year);
+  if (params.month) qs.set('month', params.month);
+  if (params.day) qs.set('day', params.day);
   if (params.startDate) qs.set('startDate', params.startDate);
   if (params.endDate) qs.set('endDate', params.endDate);
   if (params.search) qs.set('search', params.search);
@@ -401,7 +438,14 @@ export async function fetchMasterReports(params: {
 
 export async function fetchMasterPlayerReport(
   playerId: string,
-  params: { period: string; startDate?: string; endDate?: string }
+  params: {
+    period: string;
+    year?: string;
+    month?: string;
+    day?: string;
+    startDate?: string;
+    endDate?: string;
+  }
 ): Promise<{
   ok: boolean;
   data?: import('../types').MasterPlayerReportDetailResponse;
@@ -409,6 +453,9 @@ export async function fetchMasterPlayerReport(
 }> {
   const qs = new URLSearchParams();
   qs.set('period', params.period);
+  if (params.year) qs.set('year', params.year);
+  if (params.month) qs.set('month', params.month);
+  if (params.day) qs.set('day', params.day);
   if (params.startDate) qs.set('startDate', params.startDate);
   if (params.endDate) qs.set('endDate', params.endDate);
 

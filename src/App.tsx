@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language, MasterAccount, MasterDashboardDataset } from './types';
 import { MasterLoginPage } from './components/MasterLoginPage';
 import { MasterDashboardShell } from './components/MasterDashboardShell';
@@ -7,6 +7,7 @@ import {
   logoutMasterSession,
   restoreMasterSession,
   setMasterToken,
+  type OverviewFilterParams,
 } from './utils/apiConfig';
 
 const EMPTY_DATASET: MasterDashboardDataset = {
@@ -43,22 +44,41 @@ export const App: React.FC = () => {
   const [dataset, setDataset] = useState<MasterDashboardDataset>(EMPTY_DATASET);
   const [checkingSession, setCheckingSession] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const overviewFilterRef = useRef<OverviewFilterParams>({ period: 'all' });
 
-  const loadOverview = useCallback(async () => {
+  const loadOverview = useCallback(async (overrideFilter?: OverviewFilterParams) => {
+    if (overrideFilter) {
+      overviewFilterRef.current = overrideFilter;
+    }
     setIsRefreshing(true);
-    const res = await fetchMasterOverview();
+    const res = await fetchMasterOverview(overviewFilterRef.current);
     setIsRefreshing(false);
     if (res.unauthorized) {
       setMasterToken(null);
       setMaster(null);
       setDataset(EMPTY_DATASET);
+      setOverviewError(null);
       return;
     }
     if (res.ok && res.dataset) {
       if (res.master) setMaster(res.master);
       setDataset(res.dataset);
+      setOverviewError(null);
+    } else if (!res.ok) {
+      setOverviewError(res.error || 'Failed to load dashboard data from backend.');
     }
   }, []);
+
+  useEffect(() => {
+    if (!master) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadOverview();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [master, loadOverview]);
 
   useEffect(() => {
     let active = true;
@@ -112,6 +132,7 @@ export const App: React.FC = () => {
       dataset={dataset}
       lang={lang}
       isRefreshing={isRefreshing}
+      overviewError={overviewError}
       onRefresh={loadOverview}
       onToggleLang={handleToggleLang}
       onLogout={handleLogout}

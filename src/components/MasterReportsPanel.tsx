@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
-  Calendar,
   ChevronLeft,
   ChevronRight,
   Eye,
-  RefreshCw,
-  RotateCcw,
   Search,
   X,
 } from 'lucide-react';
@@ -16,14 +13,15 @@ import type {
   MasterPlayerReportDetailResponse,
   MasterReportPlayerRow,
   MasterReportsResponse,
-  ReportPeriodKey,
 } from '../types';
 import { t } from '../i18n/masterStrings';
 import { fetchMasterPlayerReport, fetchMasterReports } from '../utils/apiConfig';
+import { DateFilterBar, type DateFilterValue } from './DateFilterBar';
 
 interface MasterReportsPanelProps {
   master: MasterAccount;
   lang: Language;
+  availableYears?: number[];
 }
 
 type SortKey = 'totalWagered' | 'totalWinnings' | 'playerNetWinLoss' | 'ownerNetWinLoss' | 'betsCount';
@@ -36,16 +34,25 @@ const formatSignedKhr = (n: number) => {
   return '0៛';
 };
 
-export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, lang }) => {
+export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({
+  master,
+  lang,
+  availableYears,
+}) => {
   const isMaster1 = master.role === 'MASTER_1';
 
   const [reportView, setReportView] = useState<'player' | 'owner'>('player');
   const [scope, setScope] = useState<'direct' | 'master2' | 'hierarchy'>(
     isMaster1 ? 'hierarchy' : 'direct'
   );
-  const [period, setPeriod] = useState<ReportPeriodKey>('today');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>({
+    period: 'today',
+    year: 'all',
+    month: 'all',
+    day: 'all',
+    startDate: '',
+    endDate: '',
+  });
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,16 +69,19 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
   const [playerDetail, setPlayerDetail] = useState<MasterPlayerReportDetailResponse | null>(null);
 
   const loadReports = useCallback(async () => {
-    if (period === 'custom' && (!startDate || !endDate)) {
+    if (dateFilter.period === 'custom' && (!dateFilter.startDate || !dateFilter.endDate)) {
       return;
     }
     setLoading(true);
     setError(null);
     const res = await fetchMasterReports({
       scope: isMaster1 ? scope : 'direct',
-      period,
-      startDate: period === 'custom' ? startDate : undefined,
-      endDate: period === 'custom' ? endDate : undefined,
+      period: dateFilter.period,
+      year: dateFilter.year !== 'all' ? dateFilter.year : undefined,
+      month: dateFilter.month !== 'all' ? dateFilter.month : undefined,
+      day: dateFilter.day !== 'all' ? dateFilter.day : undefined,
+      startDate: dateFilter.period === 'custom' ? dateFilter.startDate : undefined,
+      endDate: dateFilter.period === 'custom' ? dateFilter.endDate : undefined,
       search: search.trim() || undefined,
     });
     setLoading(false);
@@ -81,7 +91,7 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
     }
     setReport(res.data);
     setPage(1);
-  }, [isMaster1, scope, period, startDate, endDate, search]);
+  }, [isMaster1, scope, dateFilter, search]);
 
   useEffect(() => {
     void loadReports();
@@ -89,9 +99,14 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
 
   const handleReset = () => {
     setScope(isMaster1 ? 'hierarchy' : 'direct');
-    setPeriod('today');
-    setStartDate('');
-    setEndDate('');
+    setDateFilter({
+      period: 'today',
+      year: 'all',
+      month: 'all',
+      day: 'all',
+      startDate: '',
+      endDate: '',
+    });
     setSearch('');
     setPage(1);
   };
@@ -126,9 +141,12 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
     setDetailLoading(true);
     setPlayerDetail(null);
     const res = await fetchMasterPlayerReport(row.playerId, {
-      period,
-      startDate: period === 'custom' ? startDate : undefined,
-      endDate: period === 'custom' ? endDate : undefined,
+      period: dateFilter.period,
+      year: dateFilter.year !== 'all' ? dateFilter.year : undefined,
+      month: dateFilter.month !== 'all' ? dateFilter.month : undefined,
+      day: dateFilter.day !== 'all' ? dateFilter.day : undefined,
+      startDate: dateFilter.period === 'custom' ? dateFilter.startDate : undefined,
+      endDate: dateFilter.period === 'custom' ? dateFilter.endDate : undefined,
     });
     setDetailLoading(false);
     if (!res.ok || !res.data) {
@@ -259,60 +277,18 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-[#1c1545] border border-purple-500/30 rounded-xl px-2.5 py-1.5 text-xs">
-            <Calendar className="w-3.5 h-3.5 text-amber-300" />
-            <select
-              data-testid="report-period-select"
-              value={period}
-              onChange={(e) => setPeriod(e.target.value as ReportPeriodKey)}
-              className="bg-transparent text-white font-bold focus:outline-none cursor-pointer"
-            >
-              <option value="today" className="bg-[#140f33]">
-                {t(lang, 'ថ្ងៃនេះ (Today)', 'Today')}
-              </option>
-              <option value="yesterday" className="bg-[#140f33]">
-                {t(lang, 'ម្សិលមិញ (Yesterday)', 'Yesterday')}
-              </option>
-              <option value="7d" className="bg-[#140f33]">
-                {t(lang, '៧ ថ្ងៃចុងក្រោយ (Last 7 Days)', 'Last 7 Days')}
-              </option>
-              <option value="this_month" className="bg-[#140f33]">
-                {t(lang, 'ខែនេះ (This Month)', 'This Month')}
-              </option>
-              <option value="last_month" className="bg-[#140f33]">
-                {t(lang, 'ខែមុន (Last Month)', 'Last Month')}
-              </option>
-              <option value="all" className="bg-[#140f33]">
-                {t(lang, 'ទាំងអស់ (All Time)', 'All Time')}
-              </option>
-              <option value="custom" className="bg-[#140f33]">
-                {t(lang, 'កំណត់ថ្ងៃ (Custom Range)', 'Custom Date Range')}
-              </option>
-            </select>
-          </div>
-
-          {period === 'custom' && (
-            <>
-              <input
-                type="date"
-                data-testid="report-start-date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
-              />
-              <span className="text-xs text-purple-300">→</span>
-              <input
-                type="date"
-                data-testid="report-end-date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white"
-              />
-            </>
-          )}
-
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+        <div className="space-y-2.5">
+          <DateFilterBar
+            lang={lang}
+            value={dateFilter}
+            availableYears={availableYears}
+            loading={loading}
+            onChange={(next) => setDateFilter(next)}
+            onCheckReport={() => void loadReports()}
+            onReset={handleReset}
+            onRefresh={() => void loadReports()}
+          />
+          <div className="relative max-w-xs">
             <Search className="w-3.5 h-3.5 text-purple-300 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -327,27 +303,6 @@ export const MasterReportsPanel: React.FC<MasterReportsPanelProps> = ({ master, 
               className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#1c1545] border border-purple-500/30 text-xs text-white focus:outline-none"
             />
           </div>
-
-          <button
-            type="button"
-            data-testid="report-reset-btn"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-900/50 hover:bg-purple-800/60 border border-purple-500/30 text-xs font-bold text-purple-200 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{t(lang, 'កំណត់ឡើងវិញ', 'Reset')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="report-refresh-btn"
-            onClick={() => void loadReports()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{t(lang, 'ផ្ទុកឡើងវិញ', 'Refresh')}</span>
-          </button>
         </div>
 
         {error && (

@@ -94,7 +94,11 @@ export interface WalletSummary {
   fundsReceived: number;
   fundsTransferredToMaster2: number;
   fundsTransferredToPlayers: number;
+  fundsTransferredOut?: number;
   fundsReturned: number;
+  pendingTransactionsCount?: number;
+  pendingTransactionsAmount?: number;
+  netWalletMovement?: number;
 }
 
 export interface Master2RequestRow {
@@ -146,6 +150,10 @@ export interface MasterActivityRow {
 }
 
 export interface MasterDashboardDataset {
+  period?: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  availableYears?: number[];
   summary: {
     totalPlayers: number;
     activePlayers: number;
@@ -154,7 +162,12 @@ export interface MasterDashboardDataset {
     authorizedDeposits: number;
     authorizedWithdrawals: number;
     bettingTurnover: number;
+    totalPayouts?: number;
+    playerNetWinLoss?: number;
+    ownerNetWinLoss?: number;
     netWinLoss: number;
+    settledBetsCount?: number;
+    pendingBetsCount?: number;
   };
   walletSummary: WalletSummary;
   walletLedger: WalletLedgerRow[];
@@ -173,6 +186,7 @@ export type ReportPeriodKey =
   | 'this_month'
   | 'last_month'
   | 'all'
+  | 'ymd'
   | 'custom';
 
 export interface MasterReportPlayerRow {
