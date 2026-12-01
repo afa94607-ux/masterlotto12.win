@@ -9,7 +9,6 @@ import {
   Shield,
   Crown,
   Globe,
-  HelpCircle,
   Loader2,
 } from 'lucide-react';
 import type { Language, MasterAccount } from '../types';
@@ -218,7 +217,7 @@ export const MasterLoginPage: React.FC<MasterLoginPageProps> = ({
             </button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-purple-500/20 text-xs text-purple-200/80 space-y-2">
+          <div className="mt-6 pt-4 border-t border-purple-500/20 text-xs text-purple-200/80">
             <div className="flex items-start gap-2">
               <Shield className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
@@ -226,16 +225,6 @@ export const MasterLoginPage: React.FC<MasterLoginPageProps> = ({
                   lang,
                   'គ្មានការចុះឈ្មោះជាសាធារណៈទេ។ តួនាទី (Master 1 / Master 2) ត្រូវបានកំណត់ដោយម៉ាស៊ីនមេប៉ុណ្ណោះ។',
                   'No public registration. Account role (Master 1 / Master 2) is assigned exclusively by the backend.'
-                )}
-              </span>
-            </div>
-            <div className="flex items-start gap-2 text-purple-300/80">
-              <HelpCircle className="w-4 h-4 text-purple-300 shrink-0 mt-0.5" />
-              <span>
-                {t(
-                  lang,
-                  'ត្រូវការគណនី ឬប្តូរពាក្យសម្ងាត់? សូមទាក់ទងអ្នកគ្រប់គ្រងម្ចាស់ប្រព័ន្ធ (adminlotto12.win)។',
-                  'Need account provisioning or password reset? Contact Owner Administrator (adminlotto12.win).'
                 )}
               </span>
             </div>
